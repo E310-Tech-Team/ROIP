@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\V1\OutreachSessionResource;
+use App\Models\Initiative;
+use App\Models\Location;
+use App\Models\OutreachSession;
+use App\Models\Role;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class OutreachController extends Controller
+{
+    public function index(Request $request)
+    {
+        $this->authorize('viewAny', OutreachSession::class);
+        $user = Auth::user();
+        $query = OutreachSession::with('initiative', 'location');
+
+        if ($user->hasRole(Role::LIGHT_BEARER)) {
+            $query->where('user_id', $user->id);
+        } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
+            $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id');
+            $query->whereIn('initiative_id', $initiativeIds);
+        } elseif ($user->hasRole(Role::STATE_COORDINATOR)) {
+            $query->whereHas('location', function ($q) use ($user) {
+                $q->where('state_id', $user->state_id);
+            });
+        } elseif ($user->hasRole(Role::NGO_ADMIN)) {
+            $query->whereHas('user', function ($q) use ($user) {
+                $q->where('partner_id', $user->partner_id);
+            });
+        }
+        
+        // Paginate results
+        return OutreachSessionResource::collection($query->latest()->paginate(20));
+    }
+
+    public function store(Request $request)
+    {
+        $this->authorize('create', OutreachSession::class);
+
+        $validated = $request->validate([
+            'initiative_id' => 'required|exists:initiatives,id',
+            'location_id' => 'required_without:new_location_name|nullable|exists:locations,id',
+            'new_location_name' => 'required_without:location_id|nullable|string',
+            'new_location_type' => 'required_with:new_location_name|nullable|string',
+            'attendance' => 'required|integer|min:0',
+            'souls_saved' => 'required|integer|min:0',
+            'rededications' => 'nullable|integer|min:0',
+            'answers' => 'nullable|array',
+            'notes' => 'nullable|string',
+        ]);
+
+        if ($request->filled('new_location_name')) {
+            $location = Location::firstOrCreate([
+                'name' => $request->new_location_name,
+                'state_id' => Auth::user()->state_id ?? 1,
+            ], [
+                'type' => $request->new_location_type,
+                'address' => $request->new_location_address ?? null,
+            ]);
+            $locationId = $location->id;
+        } else {
+            $locationId = $request->location_id;
+        }
+
+        $session = OutreachSession::create([
+            'initiative_id' => $validated['initiative_id'],
+            'location_id' => $locationId,
+            'user_id' => Auth::id(),
+            'attendance' => $validated['attendance'],
+            'souls_saved' => $validated['souls_saved'],
+            'rededications' => $validated['rededications'] ?? 0,
+            'session_data' => $validated['answers'] ?? [],
+            'notes' => $validated['notes'] ?? null,
+        ]);
+
+        return new OutreachSessionResource($session);
+    }
+
+    public function show(OutreachSession $outreach)
+    {
+        $this->authorize('view', $outreach);
+        return new OutreachSessionResource($outreach);
+    }
+}

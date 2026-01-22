@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Initiative extends Model
+{
+    use HasFactory, \App\Traits\Auditable;
+
+    protected $fillable = [
+        'name',
+        'description',
+        'status',
+        'custom_fields',
+    ];
+
+    protected $casts = [
+        'custom_fields' => 'array',
+    ];
+
+    public function outreachSessions()
+    {
+        return $this->hasMany(OutreachSession::class);
+    }
+
+    public function assignedUsers()
+    {
+        return $this->belongsToMany(User::class, 'initiative_user');
+    }
+}

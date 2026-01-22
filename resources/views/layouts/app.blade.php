@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="csrf-token" content="{{ csrf_token() }}">
+
+        <title>{{ config('app.name', 'Laravel') }}</title>
+        <link rel="icon" href="{{ asset('favicon.png') }}" type="image/png">
+
+        <!-- PWA Manifest -->
+        <link rel="manifest" href="{{ asset('manifest.json') }}">
+        
+        <!-- Theme Color -->
+        <meta name="theme-color" content="#006400">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        
+        <!-- Apple Touch Icon -->
+        <link rel="apple-touch-icon" href="{{ asset('images/icon-192x192.png') }}">
+        <link rel="apple-touch-icon" sizes="152x152" href="{{ asset('images/icon-152x152.png') }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/icon-192x192.png') }}">
+        
+        <!-- iOS Meta Tags -->
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="LB Hub">
+        
+        <!-- Android Chrome -->
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="application-name" content="Light Bearers Hub">
+
+        <!-- Fonts -->
+        <link rel="preconnect" href="https://fonts.bunny.net">
+        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
+
+        <!-- Scripts -->
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+    </head>
+    <body class="font-sans antialiased bg-gray-50">
+        <!-- Sidebar -->
+        <x-sidebar />
+
+        <!-- Main Content Area -->
+        <div class="lg:ml-64 transition-all duration-300">
+            <!-- Top Navigation -->
+            <x-top-nav />
+
+            <!-- Page Content with top padding for fixed nav -->
+            <main class="pt-16 min-h-screen">
+                @isset($header)
+                    <header class="bg-white shadow">
+                        <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
+                            {{ $header }}
+                        </div>
+                    </header>
+                @endisset
+
+                {{ $slot }}
+            </main>
+
+            <!-- Footer -->
+            <x-footer />
+            </div>
+        </div>
+        @stack('scripts')
+        
+        <!-- PWA Service Worker Registration -->
+        <script>
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('/sw.js')
+                        .then((registration) => {
+                            console.log('✅ Service Worker registered:', registration.scope);
+                            
+                            // Check for updates
+                            registration.addEventListener('updatefound', () => {
+                                const newWorker = registration.installing;
+                                newWorker.addEventListener('statechange', () => {
+                                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                        // New version available
+                                        if (confirm('New version available! Reload to update?')) {
+                                            window.location.reload();
+                                        }
+                                    }
+                                });
+                            });
+                        })
+                        .catch((error) => {
+                            console.error('❌ Service Worker registration failed:', error);
+                        });
+                });
+            }
+
+            // PWA Install Prompt
+            let deferredPrompt;
+            
+            window.addEventListener('beforeinstallprompt', (e) => {
+                // Prevent default install prompt
+                e.preventDefault();
+                deferredPrompt = e;
+                
+                // Show custom install button (you can create a UI button)
+                console.log('💡 App can be installed!');
+                
+                // Optional: Show install banner
+                showInstallPrompt();
+            });
+            
+            function showInstallPrompt() {
+                // Only show on mobile
+                if (window.innerWidth <= 768 && deferredPrompt) {
+                    // Create install banner
+                    const installBanner = document.createElement('div');
+                    installBanner.id = 'install-banner';
+                    installBanner.innerHTML = `
+                        <div style="position: fixed; bottom: 80px; left: 16px; right: 16px; background: #006400; color: white; padding: 16px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); z-index: 9999; display: flex; align-items: center; justify-content: space-between;">
+                            <div style="flex: 1;">
+                                <div style="font-weight: 600; margin-bottom: 4px;">Install Light Bearers Hub</div>
+                                <div style="font-size: 14px; opacity: 0.9;">Add to home screen for quick access</div>
+                            </div>
+                            <button onclick="installApp()" style="background: white; color: #006400; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; margin-left: 12px; cursor: pointer;">
+                                Install
+                            </button>
+                            <button onclick="closeInstallBanner()" style="background: transparent; border: none; color: white; font-size: 24px; padding: 0 0 0 12px; cursor: pointer; line-height: 1;">
+                                ×
+                            </button>
+                        </div>
+                    `;
+                    document.body.appendChild(installBanner);
+                }
+            }
+            
+            function installApp() {
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    deferredPrompt.userChoice.then((choiceResult) => {
+                        if (choiceResult.outcome === 'accepted') {
+                            console.log('✅ App installed!');
+                        }
+                        deferredPrompt = null;
+                        closeInstallBanner();
+                    });
+                }
+            }
+            
+            function closeInstallBanner() {
+                const banner = document.getElementById('install-banner');
+                if (banner) {
+                    banner.remove();
+                }
+            }
+            
+            // Track successful install
+            window.addEventListener('appinstalled', () => {
+                console.log('🎉 App successfully installed!');
+                closeInstallBanner();
+            });
+        </script>
+    </body>
+</html>

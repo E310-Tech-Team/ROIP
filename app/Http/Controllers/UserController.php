@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\View\View;
+use Illuminate\Validation\Rules;
+
+class UserController extends Controller
+{
+    public function index(): View
+    {
+        $this->authorize('viewAny', User::class);
+
+        $currentUser = Auth::user();
+        $query = User::with(['role', 'state', 'partner']);
+
+        if ($currentUser->hasRole(Role::STATE_COORDINATOR)) {
+            $query->where('state_id', $currentUser->state_id)
+                  ->whereHas('role', function ($q) {
+                      $q->where('name', Role::LIGHT_BEARER);
+                  });
+        } elseif ($currentUser->hasRole(Role::NGO_ADMIN)) {
+            $query->where('partner_id', $currentUser->partner_id);
+        }
+
+        $users = $query->latest()->paginate(20);
+        return view('users.index', compact('users'));
+    }
+
+    public function create(): View
+    {
+        $this->authorize('create', User::class);
+        $roles = Role::all();
+        $states = \App\Models\State::orderBy('name')->get();
+        $initiatives = \App\Models\Initiative::where('status', 'active')->orderBy('name')->get();
+        $partners = \App\Models\Partner::orderBy('name')->get();
+        return view('users.create', compact('roles', 'states', 'initiatives', 'partners'));
+    }
+
+    public function store(Request $request)
+    {
+        $this->authorize('create', User::class);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'role_id' => ['required', 'exists:roles,id'],
+            'state_id' => ['nullable', 'exists:states,id'],
+            'partner_id' => ['nullable', 'exists:partners,id'],
+            'initiative_ids' => ['nullable', 'array'],
+            'initiative_ids.*' => ['exists:initiatives,id'],
+        ]);
+
+        $currentUser = Auth::user();
+
+        // Enforce state/partner scope on creation
+        if ($currentUser->hasRole(Role::STATE_COORDINATOR)) {
+            $validated['state_id'] = $currentUser->state_id;
+            // Force role to Light Bearer if they try to create something else? 
+            // Simplified: Trust the UI or add validation rule
+        } elseif ($currentUser->hasRole(Role::NGO_ADMIN)) {
+            $validated['partner_id'] = $currentUser->partner_id;
+        }
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role_id' => $validated['role_id'],
+            'state_id' => $validated['state_id'] ?? null,
+            'partner_id' => $validated['partner_id'] ?? null,
+        ]);
+
+        // Attach initiatives if Initiative Admin
+        if (isset($validated['initiative_ids'])) {
+            $user->accessibleInitiatives()->sync($validated['initiative_ids']);
+        }
+
+        return redirect()->route('users.index')->with('success', 'User created successfully.');
+    }
+
+    public function edit(User $user): View
+    {
+        $this->authorize('update', $user);
+        $roles = Role::all();
+        $states = \App\Models\State::orderBy('name')->get();
+        $initiatives = \App\Models\Initiative::where('status', 'active')->orderBy('name')->get();
+        $partners = \App\Models\Partner::orderBy('name')->get();
+        return view('users.edit', compact('user', 'roles', 'states', 'initiatives', 'partners'));
+    }
+
+    public function update(Request $request, User $user)
+    {
+        $this->authorize('update', $user);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email,'.$user->id],
+            'role_id' => ['required', 'exists:roles,id'],
+            'state_id' => ['nullable', 'exists:states,id'],
+            'partner_id' => ['nullable', 'exists:partners,id'],
+            'initiative_ids' => ['nullable', 'array'],
+            'initiative_ids.*' => ['exists:initiatives,id'],
+        ]);
+
+        $currentUser = Auth::user();
+
+        // Enforce state/partner scope on update
+        if ($currentUser->hasRole(Role::STATE_COORDINATOR)) {
+            $validated['state_id'] = $currentUser->state_id;
+        } elseif ($currentUser->hasRole(Role::NGO_ADMIN)) {
+            $validated['partner_id'] = $currentUser->partner_id;
+        }
+
+        $user->update([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'role_id' => $validated['role_id'],
+            'state_id' => $validated['state_id'] ?? null,
+            'partner_id' => $validated['partner_id'] ?? null,
+        ]);
+
+        // Sync initiatives if Initiative Admin
+        if (isset($validated['initiative_ids'])) {
+            $user->accessibleInitiatives()->sync($validated['initiative_ids']);
+        } else {
+            $user->accessibleInitiatives()->detach();
+        }
+
+        return redirect()->route('users.index')->with('success', 'User updated successfully.');
+    }
+}

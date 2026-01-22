@@ -1,0 +1,68 @@
+<?php
+
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\InitiativeController;
+use App\Http\Controllers\OutreachSessionController;
+use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\DashboardController;
+
+Route::get('/', function () {
+    return view('welcome');
+});
+
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
+
+Route::middleware('auth')->group(function () {
+    Route::resource('initiatives', InitiativeController::class);
+
+    Route::get('/outreach/start', [OutreachSessionController::class, 'selectInitiative'])->name('outreach.start');
+    Route::get('/outreach/create/{initiative}', [OutreachSessionController::class, 'create'])->name('outreach.create');
+    Route::post('/outreach/store/{initiative}', [OutreachSessionController::class, 'store'])->name('outreach.store');
+    Route::get('/outreach/history', [OutreachSessionController::class, 'index'])->name('outreach.index');
+    Route::get('/outreach/{outreach}', [OutreachSessionController::class, 'show'])->name('outreach.show');
+
+    // Analytics
+    Route::get('/analytics', [\App\Http\Controllers\AnalyticsController::class, 'index'])->name('analytics.index');
+
+    Route::resource('users', UserController::class);
+
+    Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/export/pdf', [\App\Http\Controllers\ReportController::class, 'exportPdf'])->name('reports.export.pdf');
+    Route::get('/reports/export/csv', [\App\Http\Controllers\ReportController::class, 'exportCsv'])->name('reports.export.csv');
+    Route::get('/reports/initiative/{id}', [\App\Http\Controllers\ReportController::class, 'showInitiative'])->name('reports.initiative');
+
+    // Data Management (Backups, Exports, Imports)
+    Route::get('/data-management', [\App\Http\Controllers\DataManagementController::class, 'index'])->name('data-management.index');
+    Route::post('/data-management/backup/manual', [\App\Http\Controllers\DataManagementController::class, 'manualBackup'])->name('data-management.backup.manual');
+    Route::get('/data-management/backup/download/{filename}', [\App\Http\Controllers\DataManagementController::class, 'downloadBackup'])->name('data-management.backup.download');
+    Route::get('/data-management/export/all', [\App\Http\Controllers\DataManagementController::class, 'exportAll'])->name('data-management.export.all');
+    
+    Route::get('/data-management/import', [\App\Http\Controllers\DataImportController::class, 'index'])->name('data-management.import');
+    Route::post('/data-management/import/upload', [\App\Http\Controllers\DataImportController::class, 'upload'])->name('data-management.import.upload');
+    Route::get('/data-management/import/preview', [\App\Http\Controllers\DataImportController::class, 'preview'])->name('data-management.import.preview');
+    Route::post('/data-management/import/execute', [\App\Http\Controllers\DataImportController::class, 'execute'])->name('data-management.import.execute');
+
+    // Filter Presets
+    Route::post('/filter-presets', [\App\Http\Controllers\FilterPresetController::class, 'store'])->name('filter-presets.store');
+    Route::delete('/filter-presets/{id}', [\App\Http\Controllers\FilterPresetController::class, 'destroy'])->name('filter-presets.destroy');
+    Route::post('/filter-presets/{id}/default', [\App\Http\Controllers\FilterPresetController::class, 'setDefault'])->name('filter-presets.set-default');
+    Route::get('/filter-presets/{id}/load', [\App\Http\Controllers\FilterPresetController::class, 'load'])->name('filter-presets.load');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    // Notifications
+    Route::get('/notifications', [\App\Http\Controllers\NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/{id}/read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [\App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('notifications.markAllRead');
+
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// Social Auth
+Route::get('auth/{provider}', [App\Http\Controllers\Auth\SocialAuthController::class, 'redirectToProvider'])->name('social.redirect');
+Route::get('auth/{provider}/callback', [App\Http\Controllers\Auth\SocialAuthController::class, 'handleProviderCallback'])->name('social.callback');
+
+require __DIR__.'/auth.php';

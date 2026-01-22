@@ -1,0 +1,279 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\OutreachSession;
+use App\Models\User;
+use App\Models\Initiative;
+use App\Models\Location;
+use App\Models\State;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Storage;
+use Carbon\Carbon;
+use ZipArchive;
+
+class DataManagementController extends Controller
+{
+    public function index()
+    {
+        $this->authorize('viewAny', User::class); // Only admins
+        
+        // Get backup files
+        $backups = $this->getBackupFiles();
+        
+        // Get statistics
+        $stats = [
+            'total_outreaches' => OutreachSession::count(),
+            'total_users' => User::count(),
+            'total_initiatives' => Initiative::count(),
+            'total_locations' => Location::count(),
+            'database_size' => $this->getDatabaseSize(),
+        ];
+        
+        return view('data-management.index', compact('backups', 'stats'));
+    }
+
+    public function exportAll(Request $request)
+    {
+        $this->authorize('viewAny', User::class);
+        
+        $format = $request->input('format', 'csv'); // csv or sql
+        $timestamp = Carbon::now()->format('Y-m-d_H-i-s');
+        
+        if ($format === 'csv') {
+            return $this->exportAllCSV($timestamp);
+        } else {
+            return $this->exportDatabase($timestamp);
+        }
+    }
+
+    private function exportAllCSV($timestamp)
+    {
+        $zipPath = storage_path("app/exports/export_all_{$timestamp}.zip");
+        
+        // Ensure export directory exists
+        if (!file_exists(storage_path('app/exports'))) {
+            mkdir(storage_path('app/exports'), 0755, true);
+        }
+        
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CREATE) !== TRUE) {
+            return back()->with('error', 'Could not create export file');
+        }
+        
+        // Export each table
+        $this->addCSVToZip($zip, 'outreach_sessions.csv', $this->exportOutreachSessionsCSV());
+        $this->addCSVToZip($zip, 'users.csv', $this->exportUsersCSV());
+        $this->addCSVToZip($zip, 'initiatives.csv', $this->exportInitiativesCSV());
+        $this->addCSVToZip($zip, 'locations.csv', $this->exportLocationsCSV());
+        $this->addCSVToZip($zip, 'states.csv', $this->exportStatesCSV());
+        
+        // Add README
+        $readme = $this->generateReadme();
+        $zip->addFromString('README.txt', $readme);
+        
+        $zip->close();
+        
+        return Response::download($zipPath, "light_bearers_hub_export_{$timestamp}.zip")->deleteFileAfterSend(true);
+    }
+
+    private function exportOutreachSessionsCSV()
+    {
+        $sessions = OutreachSession::with(['user', 'initiative', 'location.state'])->get();
+        
+        $csv = "ID,User Name,User Email,Initiative,Location,State,Souls Saved,Attendance,Rededications,Date,Notes,Created At\n";
+        
+        foreach ($sessions as $session) {
+            $csv .= implode(',', [
+                $session->id,
+                '"' . str_replace('"', '""', $session->user->name ?? '') . '"',
+                '"' . ($session->user->email ?? '') . '"',
+                '"' . str_replace('"', '""', $session->initiative->name ?? '') . '"',
+                '"' . str_replace('"', '""', $session->location->name ?? '') . '"',
+                '"' . str_replace('"', '""', $session->location->state->name ?? '') . '"',
+                $session->souls_saved ?? 0,
+                $session->attendance ?? 0,
+                $session->rededications ?? 0,
+                '"' . $session->created_at->format('Y-m-d') . '"',
+                '"' . str_replace('"', '""', $session->notes ?? '') . '"',
+                '"' . $session->created_at->toDateTimeString() . '"'
+            ]) . "\n";
+        }
+        
+        return $csv;
+    }
+
+    private function exportUsersCSV()
+    {
+        $users = User::with(['role', 'state'])->get();
+        
+        $csv = "ID,Name,Email,Role,State,Phone,Email Verified,Created At\n";
+        
+        foreach ($users as $user) {
+            $csv .= implode(',', [
+                $user->id,
+                '"' . str_replace('"', '""', $user->name) . '"',
+                '"' . $user->email . '"',
+                '"' . ($user->role->name ?? 'N/A') . '"',
+                '"' . ($user->state->name ?? 'N/A') . '"',
+                '"' . ($user->phone ?? '') . '"',
+                $user->email_verified_at ? 'Yes' : 'No',
+                '"' . $user->created_at->toDateTimeString() . '"'
+            ]) . "\n";
+        }
+        
+        return $csv;
+    }
+
+    private function exportInitiativesCSV()
+    {
+        $initiatives = Initiative::all();
+        
+        $csv = "ID,Name,Description,Active,Created At\n";
+        
+        foreach ($initiatives as $initiative) {
+            $csv .= implode(',', [
+                $initiative->id,
+                '"' . str_replace('"', '""', $initiative->name) . '"',
+                '"' . str_replace('"', '""', $initiative->description ?? '') . '"',
+                $initiative->is_active ? 'Yes' : 'No',
+                '"' . $initiative->created_at->toDateTimeString() . '"'
+            ]) . "\n";
+        }
+        
+        return $csv;
+    }
+
+    private function exportLocationsCSV()
+    {
+        $locations = Location::with('state')->get();
+        
+        $csv = "ID,Name,State,Address,Type,Created At\n";
+        
+        foreach ($locations as $location) {
+            $csv .= implode(',', [
+                $location->id,
+                '"' . str_replace('"', '""', $location->name) . '"',
+                '"' . ($location->state->name ?? '') . '"',
+                '"' . str_replace('"', '""', $location->address ?? '') . '"',
+                '"' . ($location->type ?? '') . '"',
+                '"' . $location->created_at->toDateTimeString() . '"'
+            ]) . "\n";
+        }
+        
+        return $csv;
+    }
+
+    private function exportStatesCSV()
+    {
+        $states = State::all();
+        
+        $csv = "ID,Name,Code,Created At\n";
+        
+        foreach ($states as $state) {
+            $csv .= implode(',', [
+                $state->id,
+                '"' . str_replace('"', '""', $state->name) . '"',
+                '"' . ($state->code ?? '') . '"',
+                '"' . $state->created_at->toDateTimeString() . '"'
+            ]) . "\n";
+        }
+        
+        return $csv;
+    }
+
+    private function addCSVToZip($zip, $filename, $content)
+    {
+        $zip->addFromString($filename, $content);
+    }
+
+    private function exportDatabase($timestamp)
+    {
+        $dbPath = database_path('database.sqlite');
+        $filename = "database_export_{$timestamp}.sqlite";
+        
+        return Response::download($dbPath, $filename);
+    }
+
+    public function downloadBackup($filename)
+    {
+        $this->authorize('viewAny', User::class);
+        
+        $path = storage_path('app/backups/' . $filename);
+        
+        if (!file_exists($path)) {
+            return back()->with('error', 'Backup file not found');
+        }
+        
+        return Response::download($path);
+    }
+
+    public function manualBackup()
+    {
+        $this->authorize('viewAny', User::class);
+        
+        \Artisan::call('backup:database', ['--type' => 'manual']);
+        
+        return back()->with('success', 'Manual backup created successfully!');
+    }
+
+    private function getBackupFiles()
+    {
+        $backupPath = storage_path('app/backups');
+        
+        if (!file_exists($backupPath)) {
+            return collect();
+        }
+        
+        $files = glob($backupPath . '/*.sqlite');
+        
+        return collect($files)->map(function($file) {
+            return [
+                'name' => basename($file),
+                'size' => $this->formatBytes(filesize($file)),
+                'date' => Carbon::createFromTimestamp(filemtime($file)),
+                'type' => strpos(basename($file), 'daily') !== false ? 'Daily' : (strpos(basename($file), 'weekly') !== false ? 'Weekly' : 'Manual'),
+            ];
+        })->sortByDesc('date')->values();
+    }
+
+    private function getDatabaseSize()
+    {
+        $dbPath = database_path('database.sqlite');
+        if (file_exists($dbPath)) {
+            return $this->formatBytes(filesize($dbPath));
+        }
+        return '0 B';
+    }
+
+    private function formatBytes($bytes, $precision = 2)
+    {
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $bytes = max($bytes, 0);
+        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = min($pow, count($units) - 1);
+        $bytes /= pow(1024, $pow);
+        
+        return round($bytes, $precision) . ' ' . $units[$pow];
+    }
+
+    private function generateReadme()
+    {
+        return "Light Bearers Hub - Data Export\n" .
+               "================================\n\n" .
+               "Export Date: " . Carbon::now()->toDateTimeString() . "\n\n" .
+               "This archive contains the following CSV files:\n" .
+               "- outreach_sessions.csv: All outreach session data\n" .
+               "- users.csv: All user accounts\n" .
+               "- initiatives.csv: All initiatives/programs\n" .
+               "- locations.csv: All outreach locations\n" .
+               "- states.csv: All states\n\n" .
+               "These files can be used for:\n" .
+               "- Archival purposes\n" .
+               "- Data analysis in Excel/Google Sheets\n" .
+               "- Migration to another system\n" .
+               "- Backup and disaster recovery\n\n" .
+               "For questions, contact your system administrator.\n";
+    }
+}
