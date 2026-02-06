@@ -28,16 +28,22 @@ RUN apt-get update \
     libicu-dev \
     libjpeg62-turbo-dev \
     libpng-dev \
+    libonig-dev \
+    libxml2-dev \
     libzip-dev \
     fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
 
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
   && docker-php-ext-install -j"$(nproc)" \
+    bcmath \
     gd \
     intl \
+    mbstring \
     opcache \
+    pcntl \
     pdo_mysql \
+    xml \
     zip
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -65,4 +71,3 @@ EXPOSE 80
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["supervisord", "-n"]
-
