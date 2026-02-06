@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\RccgProvince;
+use App\Models\RccgRegion;
 use App\Http\Requests\ProfileUpdateRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +20,8 @@ class ProfileController extends Controller
     {
         return view('profile.edit', [
             'user' => $request->user(),
+            'rccgRegions' => RccgRegion::orderBy('name')->get(),
+            'rccgProvinces' => RccgProvince::select(['id', 'name', 'rccg_region_id'])->orderBy('name')->get(),
         ]);
     }
 

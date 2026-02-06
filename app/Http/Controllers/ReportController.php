@@ -47,10 +47,11 @@ class ReportController extends Controller
             ->select(
                 'initiatives.id',
                 'initiatives.name',
+                DB::raw('COUNT(outreach_sessions.id) as sessions'),
                 DB::raw('SUM(outreach_sessions.attendance) as attendance'),
                 DB::raw('SUM(outreach_sessions.souls_saved) as souls')
             )
-            ->groupBy('initiatives.name')
+            ->groupBy('initiatives.id', 'initiatives.name')
             ->get();
 
         return view('reports.index', compact('stats', 'trendData', 'initiativeStats'));
@@ -71,14 +72,21 @@ class ReportController extends Controller
         $initiativeStats = (clone $query)
             ->join('initiatives', 'initiatives.id', '=', 'outreach_sessions.initiative_id')
             ->select(
+                'initiatives.id',
                 'initiatives.name',
+                DB::raw('COUNT(outreach_sessions.id) as sessions'),
                 DB::raw('SUM(outreach_sessions.attendance) as attendance'),
                 DB::raw('SUM(outreach_sessions.souls_saved) as souls')
             )
-            ->groupBy('initiatives.name')
+            ->groupBy('initiatives.id', 'initiatives.name')
             ->get();
 
-        $recentSessions = (clone $query)->with('initiative', 'location', 'user')->latest()->limit(50)->get();
+        $recentSessions = (clone $query)->with([
+            'initiative',
+            'location.state',
+            'user.rccgRegion',
+            'user.rccgProvince',
+        ])->latest()->limit(50)->get();
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.pdf', compact('stats', 'initiativeStats', 'recentSessions'));
         return $pdf->download('reach4christ-report.pdf');
@@ -87,7 +95,12 @@ class ReportController extends Controller
     public function exportCsv(Request $request)
     {
         $user = Auth::user();
-        $query = $this->buildQuery($request, $user)->with('initiative', 'location', 'user');
+        $query = $this->buildQuery($request, $user)->with([
+            'initiative',
+            'location.state',
+            'user.rccgRegion',
+            'user.rccgProvince',
+        ]);
 
         $headers = [
             "Content-type" => "text/csv",
@@ -97,7 +110,28 @@ class ReportController extends Controller
             "Expires" => "0"
         ];
 
-        $columns = ['Date', 'Initiative', 'Location', 'State', 'User', 'Attendance', 'Souls Saved', 'Rededications'];
+        $columns = [
+            'Date',
+            'Initiative',
+            'Location',
+            'State',
+            'User Name',
+            'User Email',
+            'User Phone',
+            'User RCCG Member',
+            'User RCCG Region',
+            'User RCCG Province',
+            'User Account Type',
+            'User Denomination',
+            'User Organization Name',
+            'User Organization Website',
+            'User Organization Social',
+            'User State Of Residence',
+            'User Address',
+            'Attendance',
+            'Souls Saved',
+            'Rededications',
+        ];
 
         $callback = function() use($query, $columns) {
             $file = fopen('php://output', 'w');
@@ -107,10 +141,22 @@ class ReportController extends Controller
                 foreach ($sessions as $session) {
                     $row = [
                         $session->created_at->format('Y-m-d H:i'),
-                        $session->initiative->name,
+                        $session->initiative->name ?? 'N/A',
                         $session->location->name ?? 'N/A',
-                        $session->location->state->name ?? 'N/A',
-                        $session->user->name,
+                        $session->location?->state?->name ?? 'N/A',
+                        $session->user->name ?? 'N/A',
+                        $session->user->email ?? '',
+                        $session->user->phone ?? '',
+                        (($session->user?->is_rccg_member ?? false) ? 'Yes' : 'No'),
+                        $session->user?->rccgRegion?->name ?? '',
+                        $session->user?->rccgProvince?->name ?? '',
+                        $session->user->account_type ?? '',
+                        $session->user->denomination ?? '',
+                        $session->user->organization_name ?? '',
+                        $session->user->organization_website ?? '',
+                        $session->user->organization_social ?? '',
+                        $session->user->state_of_residence ?? '',
+                        $session->user->address ?? '',
                         $session->attendance,
                         $session->souls_saved,
                         $session->rededications

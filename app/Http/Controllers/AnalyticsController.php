@@ -2,228 +2,514 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\OutreachSession;
 use App\Models\Initiative;
+use App\Models\Location;
+use App\Models\OutreachSession;
+use App\Models\RccgProvince;
+use App\Models\RccgRegion;
+use App\Models\State;
 use App\Models\User;
 use App\Models\Role;
+use App\Services\Analytics\OutreachAnalyticsQuery;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
-use Carbon\Carbon;
 
 class AnalyticsController extends Controller
 {
     public function index(Request $request): View
     {
-        $user = Auth::user();
-        
-        // Determine analytics scope based on role
-        if ($user->hasRole(Role::SUPER_ADMIN)) {
-            return $this->superAdminAnalytics($request);
-        } elseif ($user->hasRole(Role::STATE_COORDINATOR)) {
-            return $this->stateCoordinatorAnalytics($request);
-        } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
-            return $this->initiativeAdminAnalytics($request);
+        $user = $request->user();
+
+        if (
+            !$user ||
+            !($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::STATE_COORDINATOR) || $user->hasRole(Role::INITIATIVE_ADMIN))
+        ) {
+            abort(403, 'Unauthorized access to analytics.');
         }
 
-        abort(403, 'Unauthorized access to analytics.');
+        $filters = OutreachAnalyticsQuery::filtersFromRequest($request);
+        [$startDate, $endDate] = $this->parseDateRange($request);
+        [$prevStartDate, $prevEndDate] = $this->previousPeriod($startDate, $endDate);
+
+        // Base query includes role scoping + selected filters (excluding date range)
+        $base = OutreachAnalyticsQuery::applyFilters(OutreachAnalyticsQuery::base($user), $filters);
+
+        $current = OutreachAnalyticsQuery::applyDateRange(clone $base, $startDate, $endDate);
+        $previous = OutreachAnalyticsQuery::applyDateRange(clone $base, $prevStartDate, $prevEndDate);
+
+        $currentTotals = (clone $current)->selectRaw('
+            COUNT(outreach_sessions.id) as sessions,
+            COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+            COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls,
+            COALESCE(SUM(outreach_sessions.rededications), 0) as rededications
+        ')->first();
+
+        $prevTotals = (clone $previous)->selectRaw('
+            COUNT(outreach_sessions.id) as sessions,
+            COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+            COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls,
+            COALESCE(SUM(outreach_sessions.rededications), 0) as rededications
+        ')->first();
+
+        $kpis = $this->buildKpis($currentTotals, $prevTotals);
+        $kpiCards = [
+            ['key' => 'sessions', 'label' => 'Sessions', 'type' => 'int'],
+            ['key' => 'souls', 'label' => 'Souls Saved', 'type' => 'int'],
+            ['key' => 'attendance', 'label' => 'Attendance', 'type' => 'int'],
+            ['key' => 'conversion', 'label' => 'Conversion Rate', 'type' => 'pct1'],
+            ['key' => 'rededications', 'label' => 'Rededications', 'type' => 'int'],
+            ['key' => 'avg_souls_per_session', 'label' => 'Avg Souls / Session', 'type' => 'num1'],
+        ];
+
+        $activeReporters = (clone $current)->selectRaw('COUNT(DISTINCT outreach_sessions.user_id) as c')->value('c') ?? 0;
+        $newReporters = $this->countNewReporters(clone $base, $startDate, $endDate);
+
+        // Time series
+        $timeSeries = $this->timeSeries(clone $current, $filters['grain']);
+
+        // Breakdowns
+        $initiativeStats = $this->initiativeBreakdown(clone $current);
+        $geoStats = $this->geoBreakdown(clone $current, $user);
+        $topPerformers = $this->topPerformers(clone $current);
+        $rccgSplit = $this->rccgMembershipSplit(clone $current);
+        [$rccgRegionStats, $rccgProvinceStats] = $this->rccgDirectoryBreakdown(clone $current);
+        $accountTypeStats = $this->accountTypeBreakdown(clone $current);
+        $dataQuality = $this->dataQuality(clone $current);
+
+        // Filter option lists (role-safe)
+        $availableInitiatives = $this->availableInitiatives($user);
+        $availableStates = ($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::INITIATIVE_ADMIN))
+            ? State::orderBy('name')->get()
+            : collect();
+
+        // Location list should be constrained; for Super Admin it is optional until state selected.
+        $stateForLocations = null;
+        if ($user->hasRole(Role::STATE_COORDINATOR)) {
+            $stateForLocations = $user->state_id;
+        } elseif (($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::INITIATIVE_ADMIN)) && !empty($filters['state_id'])) {
+            $stateForLocations = $filters['state_id'];
+        }
+        $availableLocations = $stateForLocations ? Location::where('state_id', $stateForLocations)->orderBy('name')->get() : collect();
+
+        $availableUsers = $this->availableUsers($user);
+        $rccgRegions = RccgRegion::orderBy('name')->get();
+        $rccgProvinces = RccgProvince::select(['id', 'name', 'rccg_region_id'])->orderBy('name')->get();
+
+        return view('analytics.index', [
+            'user' => $user,
+            'filters' => $filters,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'prevStartDate' => $prevStartDate,
+            'prevEndDate' => $prevEndDate,
+            'kpis' => $kpis,
+            'kpiCards' => $kpiCards,
+            'activeReporters' => (int) $activeReporters,
+            'newReporters' => (int) $newReporters,
+            'timeSeries' => $timeSeries,
+            'initiativeStats' => $initiativeStats,
+            'geoStats' => $geoStats,
+            'topPerformers' => $topPerformers,
+            'rccgSplit' => $rccgSplit,
+            'rccgRegionStats' => $rccgRegionStats,
+            'rccgProvinceStats' => $rccgProvinceStats,
+            'accountTypeStats' => $accountTypeStats,
+            'dataQuality' => $dataQuality,
+            'availableInitiatives' => $availableInitiatives,
+            'availableStates' => $availableStates,
+            'availableLocations' => $availableLocations,
+            'availableUsers' => $availableUsers,
+            'rccgRegions' => $rccgRegions,
+            'rccgProvinces' => $rccgProvinces,
+        ]);
     }
 
-    private function superAdminAnalytics(Request $request): View
+    private function parseDateRange(Request $request): array
     {
-        // Date range filter (default to last 12 months)
-        $startDate = $request->input('start_date', Carbon::now()->subMonths(12)->startOfMonth());
-        $endDate = $request->input('end_date', Carbon::now()->endOfMonth());
+        $tz = config('app.timezone', 'UTC');
+        $rawStart = $request->input('start_date');
+        $rawEnd = $request->input('end_date');
 
-        // Monthly trends
-        $monthlyData = OutreachSession::whereBetween('created_at', [$startDate, $endDate])
-            ->select(
-                DB::raw("strftime('%Y-%m', created_at) as month"),
-                DB::raw('COUNT(*) as outreach_count'),
-                DB::raw('SUM(souls_saved) as total_souls'),
-                DB::raw('SUM(attendance) as total_attendance')
-            )
-            ->groupBy('month')
-            ->orderBy('month')
-            ->get();
+        $start = $rawStart ? CarbonImmutable::parse($rawStart, $tz)->startOfDay() : CarbonImmutable::now($tz)->subDays(90)->startOfDay();
+        $end = $rawEnd ? CarbonImmutable::parse($rawEnd, $tz)->endOfDay() : CarbonImmutable::now($tz)->endOfDay();
 
-        // Initiative performance
-        $initiativePerformance = Initiative::withCount(['outreachSessions as total_outreaches'])
-            ->withSum('outreachSessions as total_souls', 'souls_saved')
-            ->withSum('outreachSessions as total_attendance', 'attendance')
-            ->orderByDesc('total_souls')
-            ->get();
+        if ($end->lessThan($start)) {
+            [$start, $end] = [$end->startOfDay(), $start->endOfDay()];
+        }
 
-        // Geographic distribution (by state)
-        $geoDistribution = OutreachSession::join('locations', 'outreach_sessions.location_id', '=', 'locations.id')
-            ->join('states', 'locations.state_id', '=', 'states.id')
-            ->whereBetween('outreach_sessions.created_at', [$startDate, $endDate])
-            ->select(
-                'states.name as state_name',
-                DB::raw('COUNT(outreach_sessions.id) as outreach_count'),
-                DB::raw('SUM(outreach_sessions.souls_saved) as total_souls')
-            )
-            ->groupBy('states.id', 'states.name')
-            ->orderByDesc('total_souls')
-            ->get();
+        return [$start, $end];
+    }
 
-        // Top performers (Light Bearers)
-        $topPerformers = User::whereHas('role', fn($q) => $q->where('name', Role::LIGHT_BEARER))
-            ->withCount('outreachSessions as total_outreaches')
-            ->withSum('outreachSessions as total_souls', 'souls_saved')
-            ->orderByDesc('outreach_sessions_sum_souls_saved')
-            ->limit(10)
-            ->get();
+    private function previousPeriod(CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $days = $start->diffInDays($end) + 1;
+        $prevEnd = $start->subDay()->endOfDay();
+        $prevStart = $start->subDays($days)->startOfDay();
+        return [$prevStart, $prevEnd];
+    }
 
-        // Growth metrics
-        $currentMonth = OutreachSession::whereMonth('created_at', Carbon::now()->month)
-            ->whereYear('created_at', Carbon::now()->year)
-            ->selectRaw('COUNT(*) as count, SUM(souls_saved) as souls')
-            ->first();
+    private function buildKpis(object $current, object $previous): array
+    {
+        $curSessions = (int) ($current->sessions ?? 0);
+        $curAttendance = (int) ($current->attendance ?? 0);
+        $curSouls = (int) ($current->souls ?? 0);
+        $curRededications = (int) ($current->rededications ?? 0);
+        $curConversion = $curAttendance > 0 ? ($curSouls / $curAttendance) * 100 : 0.0;
 
-        $lastMonth = OutreachSession::whereMonth('created_at', Carbon::now()->subMonth()->month)
-            ->whereYear('created_at', Carbon::now()->subMonth()->year)
-            ->selectRaw('COUNT(*) as count, SUM(souls_saved) as souls')
-            ->first();
+        $prevSessions = (int) ($previous->sessions ?? 0);
+        $prevAttendance = (int) ($previous->attendance ?? 0);
+        $prevSouls = (int) ($previous->souls ?? 0);
+        $prevRededications = (int) ($previous->rededications ?? 0);
+        $prevConversion = $prevAttendance > 0 ? ($prevSouls / $prevAttendance) * 100 : 0.0;
 
-        $growthRate = $lastMonth->count > 0 
-            ? (($currentMonth->count - $lastMonth->count) / $lastMonth->count) * 100 
-            : 0;
+        $delta = fn (float $cur, float $prev) => $prev > 0 ? (($cur - $prev) / $prev) * 100 : ($cur > 0 ? 100.0 : 0.0);
 
-        $soulsGrowthRate = $lastMonth->souls > 0 
-            ? (($currentMonth->souls - $lastMonth->souls) / $lastMonth->souls) * 100 
-            : 0;
+        return [
+            'sessions' => ['value' => $curSessions, 'delta_pct' => $delta($curSessions, $prevSessions)],
+            'attendance' => ['value' => $curAttendance, 'delta_pct' => $delta($curAttendance, $prevAttendance)],
+            'souls' => ['value' => $curSouls, 'delta_pct' => $delta($curSouls, $prevSouls)],
+            'rededications' => ['value' => $curRededications, 'delta_pct' => $delta($curRededications, $prevRededications)],
+            'conversion' => ['value' => $curConversion, 'delta_pct' => $delta($curConversion, $prevConversion)],
+            'avg_souls_per_session' => ['value' => $curSessions > 0 ? ($curSouls / $curSessions) : 0.0, 'delta_pct' => 0.0],
+        ];
+    }
 
-        // Conversion metrics
-        $conversionRate = OutreachSession::whereBetween('created_at', [$startDate, $endDate])
-            ->selectRaw('
-                SUM(souls_saved) as total_souls,
-                SUM(attendance) as total_attendance,
-                COUNT(*) as total_sessions,
-                AVG(souls_saved) as avg_souls_per_session
-            ')
-            ->first();
+    private function dbDriver(): string
+    {
+        return DB::connection()->getDriverName();
+    }
 
-        // Quarterly comparison
-        $currentQuarter = OutreachSession::whereBetween('created_at', [
-            Carbon::now()->firstOfQuarter(),
-            Carbon::now()->endOfQuarter()
-        ])->selectRaw('COUNT(*) as count, SUM(souls_saved) as souls')->first();
+    private function timeGroupExpr(string $grain): string
+    {
+        $driver = $this->dbDriver();
+        if ($driver === 'sqlite') {
+            return match ($grain) {
+                'day' => "strftime('%Y-%m-%d', outreach_sessions.created_at)",
+                'week' => "strftime('%Y-W%W', outreach_sessions.created_at)",
+                default => "strftime('%Y-%m', outreach_sessions.created_at)",
+            };
+        }
 
-        $lastQuarter = OutreachSession::whereBetween('created_at', [
-            Carbon::now()->subQuarter()->firstOfQuarter(),
-            Carbon::now()->subQuarter()->endOfQuarter()
-        ])->selectRaw('COUNT(*) as count, SUM(souls_saved) as souls')->first();
+        // MySQL/MariaDB
+        return match ($grain) {
+            'day' => "DATE_FORMAT(outreach_sessions.created_at, '%Y-%m-%d')",
+            'week' => "DATE_FORMAT(outreach_sessions.created_at, '%x-W%v')",
+            default => "DATE_FORMAT(outreach_sessions.created_at, '%Y-%m')",
+        };
+    }
 
-        $quarterlyGrowth = $lastQuarter->souls > 0 
-            ? (($currentQuarter->souls - $lastQuarter->souls) / $lastQuarter->souls) * 100 
-            : 0;
+    private function timeSeries($q, string $grain): array
+    {
+        $groupExpr = $this->timeGroupExpr($grain);
 
-        // Day of week performance
-        $dayOfWeekData = OutreachSession::whereBetween('created_at', [$startDate, $endDate])
-            ->selectRaw("
-                CASE CAST(strftime('%w', created_at) AS INTEGER)
-                    WHEN 0 THEN 'Sunday'
-                    WHEN 1 THEN 'Monday'
-                    WHEN 2 THEN 'Tuesday'
-                    WHEN 3 THEN 'Wednesday'
-                    WHEN 4 THEN 'Thursday'
-                    WHEN 5 THEN 'Friday'
-                    WHEN 6 THEN 'Saturday'
-                END as day_name,
-                COUNT(*) as session_count,
-                SUM(souls_saved) as total_souls
+        $rows = $q->selectRaw("
+                {$groupExpr} as bucket,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls,
+                COALESCE(SUM(outreach_sessions.rededications), 0) as rededications
             ")
-            ->groupBy('day_name')
+            ->groupBy('bucket')
+            ->orderBy('bucket')
             ->get();
 
-        return view('analytics.index', compact(
-            'monthlyData',
-            'initiativePerformance',
-            'geoDistribution',
-            'topPerformers',
-            'growthRate',
-            'soulsGrowthRate',
-            'conversionRate',
-            'quarterlyGrowth',
-            'dayOfWeekData',
-            'startDate',
-            'endDate'
-        ));
+        return $rows->map(function ($r) {
+            $attendance = (int) $r->attendance;
+            $souls = (int) $r->souls;
+            return [
+                'bucket' => $r->bucket,
+                'sessions' => (int) $r->sessions,
+                'attendance' => $attendance,
+                'souls' => $souls,
+                'rededications' => (int) $r->rededications,
+                'conversion_rate' => $attendance > 0 ? ($souls / $attendance) * 100 : 0.0,
+            ];
+        })->all();
     }
 
-    private function stateCoordinatorAnalytics(Request $request): View
+    private function initiativeBreakdown($q): array
     {
-        $user = Auth::user();
-        $stateId = $user->state_id;
-
-        $startDate = $request->input('start_date', Carbon::now()->subMonths(12)->startOfMonth());
-        $endDate = $request->input('end_date', Carbon::now()->endOfMonth());
-
-        // Monthly trends for this state
-        $monthlyData = OutreachSession::whereHas('location', fn($q) => $q->where('state_id', $stateId))
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->select(
-                DB::raw("strftime('%Y-%m', created_at) as month"),
-                DB::raw('COUNT(*) as outreach_count'),
-                DB::raw('SUM(souls_saved) as total_souls'),
-                DB::raw('SUM(attendance) as total_attendance')
-            )
-            ->groupBy('month')
-            ->orderBy('month')
+        $rows = $q->selectRaw('
+                initiatives.id as initiative_id,
+                initiatives.name as initiative_name,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+            ')
+            ->groupBy('initiatives.id', 'initiatives.name')
+            ->orderByDesc('souls')
             ->get();
 
-        // Top light bearers in this state
-        $topPerformers = User::where('state_id', $stateId)
-            ->whereHas('role', fn($q) => $q->where('name', Role::LIGHT_BEARER))
-            ->withCount('outreachSessions as total_outreaches')
-            ->withSum('outreachSessions as total_souls', 'souls_saved')
-            ->orderByDesc('outreach_sessions_sum_souls_saved')
+        return $rows->map(function ($r) {
+            $attendance = (int) $r->attendance;
+            $souls = (int) $r->souls;
+            return [
+                'initiative_id' => (int) $r->initiative_id,
+                'name' => $r->initiative_name,
+                'sessions' => (int) $r->sessions,
+                'attendance' => $attendance,
+                'souls' => $souls,
+                'conversion_rate' => $attendance > 0 ? ($souls / $attendance) * 100 : 0.0,
+            ];
+        })->all();
+    }
+
+    private function geoBreakdown($q, User $user): array
+    {
+        // Super Admin: group by state. State Coordinator: group by location. Initiative Admin: group by state.
+        $group = 'state';
+        if ($user->hasRole(Role::STATE_COORDINATOR)) $group = 'location';
+
+        if ($group === 'location') {
+            $rows = $q->selectRaw('
+                    locations.id as location_id,
+                    locations.name as label,
+                    COUNT(outreach_sessions.id) as sessions,
+                    COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                    COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+                ')
+                ->groupBy('locations.id', 'locations.name')
+                ->orderByDesc('souls')
+                ->limit(15)
+                ->get();
+        } else {
+            $rows = $q->selectRaw('
+                    states.id as state_id,
+                    states.name as label,
+                    COUNT(outreach_sessions.id) as sessions,
+                    COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                    COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+                ')
+                ->groupBy('states.id', 'states.name')
+                ->orderByDesc('souls')
+                ->limit(15)
+                ->get();
+        }
+
+        return $rows->map(function ($r) {
+            $attendance = (int) $r->attendance;
+            $souls = (int) $r->souls;
+            return [
+                'label' => $r->label,
+                'sessions' => (int) $r->sessions,
+                'attendance' => $attendance,
+                'souls' => $souls,
+                'conversion_rate' => $attendance > 0 ? ($souls / $attendance) * 100 : 0.0,
+            ];
+        })->all();
+    }
+
+    private function topPerformers($q): array
+    {
+        $rows = $q->whereNotNull('users.role_id')
+            ->selectRaw('
+                users.id as user_id,
+                users.name as name,
+                users.email as email,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+            ')
+            ->groupBy('users.id', 'users.name', 'users.email')
+            ->orderByDesc('souls')
             ->limit(10)
             ->get();
 
-        return view('analytics.state', compact(
-            'monthlyData',
-            'topPerformers',
-            'startDate',
-            'endDate'
-        ));
+        return $rows->map(function ($r) {
+            $attendance = (int) $r->attendance;
+            $souls = (int) $r->souls;
+            return [
+                'user_id' => (int) $r->user_id,
+                'name' => $r->name,
+                'email' => $r->email,
+                'sessions' => (int) $r->sessions,
+                'attendance' => $attendance,
+                'souls' => $souls,
+                'conversion_rate' => $attendance > 0 ? ($souls / $attendance) * 100 : 0.0,
+            ];
+        })->all();
     }
 
-    private function initiativeAdminAnalytics(Request $request): View
+    private function rccgMembershipSplit($q): array
     {
-        $user = Auth::user();
-        $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id');
-
-        $startDate = $request->input('start_date', Carbon::now()->subMonths(12)->startOfMonth());
-        $endDate = $request->input('end_date', Carbon::now()->endOfMonth());
-
-        // Monthly trends for accessible initiatives
-        $monthlyData = OutreachSession::whereIn('initiative_id', $initiativeIds)
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->select(
-                DB::raw("strftime('%Y-%m', created_at) as month"),
-                DB::raw('COUNT(*) as outreach_count'),
-                DB::raw('SUM(souls_saved) as total_souls'),
-                DB::raw('SUM(attendance) as total_attendance')
-            )
-            ->groupBy('month')
-            ->orderBy('month')
+        $rows = $q->selectRaw('
+                users.is_rccg_member as is_rccg_member,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+            ')
+            ->groupBy('users.is_rccg_member')
+            ->orderBy('users.is_rccg_member')
             ->get();
 
-        // Initiative-specific performance
-        $initiativePerformance = Initiative::whereIn('id', $initiativeIds)
-            ->withCount(['outreachSessions as total_outreaches'])
-            ->withSum('outreachSessions as total_souls', 'souls_saved')
-            ->withSum('outreachSessions as total_attendance', 'attendance')
+        // Normalize to always include both buckets for charts.
+        $byKey = [];
+        foreach ($rows as $r) {
+            $k = (string) ((int) ($r->is_rccg_member ?? 0));
+            $byKey[$k] = [
+                'label' => ((int) $r->is_rccg_member) === 1 ? 'RCCG' : 'Non-RCCG',
+                'sessions' => (int) $r->sessions,
+                'attendance' => (int) $r->attendance,
+                'souls' => (int) $r->souls,
+            ];
+        }
+
+        return [
+            $byKey['1'] ?? ['label' => 'RCCG', 'sessions' => 0, 'attendance' => 0, 'souls' => 0],
+            $byKey['0'] ?? ['label' => 'Non-RCCG', 'sessions' => 0, 'attendance' => 0, 'souls' => 0],
+        ];
+    }
+
+    private function rccgDirectoryBreakdown($q): array
+    {
+        $regionRows = (clone $q)
+            ->where('users.is_rccg_member', '=', 1)
+            ->whereNotNull('users.rccg_region_id')
+            ->selectRaw('
+                rccg_regions.id as region_id,
+                rccg_regions.name as name,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+            ')
+            ->groupBy('rccg_regions.id', 'rccg_regions.name')
+            ->orderByDesc('souls')
+            ->limit(15)
             ->get();
 
-        return view('analytics.initiative', compact(
-            'monthlyData',
-            'initiativePerformance',
-            'startDate',
-            'endDate'
-        ));
+        $provinceRows = (clone $q)
+            ->where('users.is_rccg_member', '=', 1)
+            ->whereNotNull('users.rccg_province_id')
+            ->selectRaw('
+                rccg_provinces.id as province_id,
+                rccg_provinces.name as name,
+                rccg_regions.name as region_name,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+            ')
+            ->groupBy('rccg_provinces.id', 'rccg_provinces.name', 'rccg_regions.name')
+            ->orderByDesc('souls')
+            ->limit(15)
+            ->get();
+
+        $mapRow = function ($r, array $extra = []) {
+            $attendance = (int) $r->attendance;
+            $souls = (int) $r->souls;
+            return array_merge([
+                'name' => $r->name,
+                'sessions' => (int) $r->sessions,
+                'attendance' => $attendance,
+                'souls' => $souls,
+                'conversion_rate' => $attendance > 0 ? ($souls / $attendance) * 100 : 0.0,
+            ], $extra);
+        };
+
+        return [
+            $regionRows->map(fn ($r) => $mapRow($r, ['region_id' => (int) $r->region_id]))->all(),
+            $provinceRows->map(fn ($r) => $mapRow($r, [
+                'province_id' => (int) $r->province_id,
+                'region_name' => $r->region_name,
+            ]))->all(),
+        ];
+    }
+
+    private function accountTypeBreakdown($q): array
+    {
+        $rows = $q->selectRaw('
+                COALESCE(users.account_type, "unknown") as account_type,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+            ')
+            ->groupBy('account_type')
+            ->orderByDesc('souls')
+            ->get();
+
+        return $rows->map(function ($r) {
+            $attendance = (int) $r->attendance;
+            $souls = (int) $r->souls;
+            return [
+                'account_type' => $r->account_type,
+                'sessions' => (int) $r->sessions,
+                'attendance' => $attendance,
+                'souls' => $souls,
+                'conversion_rate' => $attendance > 0 ? ($souls / $attendance) * 100 : 0.0,
+            ];
+        })->all();
+    }
+
+    private function dataQuality($q): array
+    {
+        $driver = $this->dbDriver();
+        $notesCond = $driver === 'sqlite'
+            ? "(outreach_sessions.notes IS NOT NULL AND length(trim(outreach_sessions.notes)) > 0)"
+            : "(outreach_sessions.notes IS NOT NULL AND LENGTH(TRIM(outreach_sessions.notes)) > 0)";
+
+        // Cross-driver approximation: in SQLite this is stored as a JSON string.
+        $customCond = $driver === 'mysql'
+            ? "(outreach_sessions.session_data IS NOT NULL AND JSON_LENGTH(outreach_sessions.session_data) > 0)"
+            : "(outreach_sessions.session_data IS NOT NULL AND outreach_sessions.session_data NOT IN ('[]', '{}'))";
+
+        $row = $q->selectRaw("
+                COUNT(outreach_sessions.id) as sessions,
+                SUM(CASE WHEN {$notesCond} THEN 1 ELSE 0 END) as with_notes,
+                SUM(CASE WHEN {$customCond} THEN 1 ELSE 0 END) as with_custom
+            ")->first();
+
+        $sessions = (int) ($row->sessions ?? 0);
+        $withNotes = (int) ($row->with_notes ?? 0);
+        $withCustom = (int) ($row->with_custom ?? 0);
+
+        return [
+            'sessions' => $sessions,
+            'with_notes' => $withNotes,
+            'with_custom' => $withCustom,
+            'with_notes_pct' => $sessions > 0 ? ($withNotes / $sessions) * 100 : 0.0,
+            'with_custom_pct' => $sessions > 0 ? ($withCustom / $sessions) * 100 : 0.0,
+        ];
+    }
+
+    private function countNewReporters($base, CarbonImmutable $start, CarbonImmutable $end): int
+    {
+        // Count users whose first submission within the scoped+filtered universe falls in the date window.
+        $rows = $base->selectRaw('outreach_sessions.user_id as user_id, MIN(outreach_sessions.created_at) as first_at')
+            ->groupBy('outreach_sessions.user_id')
+            ->havingRaw('first_at BETWEEN ? AND ?', [$start->toDateTimeString(), $end->toDateTimeString()])
+            ->get();
+
+        return $rows->count();
+    }
+
+    private function availableInitiatives(User $user)
+    {
+        if ($user->hasRole(Role::INITIATIVE_ADMIN)) {
+            return $user->accessibleInitiatives()->orderBy('name')->get();
+        }
+        return Initiative::orderBy('name')->get();
+    }
+
+    private function availableUsers(User $user)
+    {
+        // This is for the analytics filter dropdown (not the report data itself).
+        $q = User::query()->orderBy('name');
+
+        if ($user->hasRole(Role::STATE_COORDINATOR)) {
+            $q->where('state_id', $user->state_id);
+        } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
+            // Users with sessions in the initiatives the admin can access.
+            $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id')->values()->all();
+            if (count($initiativeIds) === 0) {
+                return collect();
+            }
+            $q->whereIn('id', function ($sub) use ($initiativeIds) {
+                $sub->from('outreach_sessions')->select('user_id')->whereIn('initiative_id', $initiativeIds)->distinct();
+            });
+        }
+
+        return $q->get();
     }
 }

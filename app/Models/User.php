@@ -29,6 +29,13 @@ class User extends Authenticatable implements MustVerifyEmail
         'state_of_residence',
         'address',
         'is_rccg_member',
+        'account_type',
+        'rccg_region_id',
+        'rccg_province_id',
+        'denomination',
+        'organization_name',
+        'organization_website',
+        'organization_social',
         'region',
         'parish_name',
         'profile_photo_path',
@@ -57,6 +64,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_rccg_member' => 'boolean',
         ];
     }
 
@@ -88,5 +96,15 @@ class User extends Authenticatable implements MustVerifyEmail
     public function state()
     {
         return $this->belongsTo(State::class);
+    }
+
+    public function rccgRegion()
+    {
+        return $this->belongsTo(RccgRegion::class);
+    }
+
+    public function rccgProvince()
+    {
+        return $this->belongsTo(RccgProvince::class);
     }
 }

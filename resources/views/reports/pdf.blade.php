@@ -63,7 +63,7 @@
             @foreach($initiativeStats as $stat)
                 <tr>
                     <td>{{ $stat->name }}</td>
-                    <td style="text-align: right;">N/A</td> <!-- Would need query tweak to get session count per init here -->
+                    <td style="text-align: right;">{{ number_format($stat->sessions ?? 0) }}</td>
                     <td style="text-align: right;">{{ number_format($stat->attendance) }}</td>
                     <td style="text-align: right; font-weight: bold; color: #006400;">{{ number_format($stat->souls) }}</td>
                 </tr>
@@ -92,7 +92,22 @@
                         {{ $session->location->name ?? 'N/A' }}
                         <br><span style="color: #999; font-size: 8px;">{{ $session->location->state->name ?? '' }}</span>
                     </td>
-                    <td>{{ $session->user->name }}</td>
+                    <td>
+                        {{ $session->user->name ?? 'N/A' }}
+                        @if($session->user)
+                            <br><span style="color:#666;">{{ $session->user->email ?? '' }}</span>
+                            <br><span style="color:#666;">{{ $session->user->phone ?? '' }}</span>
+                            <br><span style="color:#999;">Type: {{ $session->user->account_type ?? '' }}</span>
+	                            <br><span style="color:#999;">
+	                                RCCG: {{ ($session->user->is_rccg_member ?? false) ? 'Yes' : 'No' }}
+	                                @if($session->user->is_rccg_member)
+	                                    @if(trim(($session->user->rccgRegion?->name ?? '') . ' / ' . ($session->user->rccgProvince?->name ?? ''), ' /') !== '')
+	                                        ({{ trim(($session->user->rccgRegion?->name ?? '') . ' / ' . ($session->user->rccgProvince?->name ?? ''), ' /') }})
+	                                    @endif
+	                                @endif
+	                            </span>
+	                        @endif
+	                    </td>
                     <td style="text-align: right; font-weight: bold;">{{ $session->souls_saved }}</td>
                 </tr>
             @endforeach

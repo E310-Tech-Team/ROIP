@@ -27,10 +27,37 @@ class ProfileUpdateRequest extends FormRequest
             ],
             'phone' => ['required', 'string', 'max:20'],
             'state_of_residence' => ['required', 'string', 'max:255'],
-            'address' => ['nullable', 'string'],
+            'address' => ['required', 'string'],
             'is_rccg_member' => ['required', 'boolean'],
-            'region' => ['nullable', 'string'],
-            'parish_name' => ['nullable', 'string'],
+            'rccg_region_id' => [
+                Rule::requiredIf(fn () => (string) $this->input('is_rccg_member') === '1'),
+                'nullable',
+                'integer',
+                Rule::exists('rccg_regions', 'id'),
+            ],
+            'rccg_province_id' => [
+                Rule::requiredIf(fn () => (string) $this->input('is_rccg_member') === '1'),
+                'nullable',
+                'integer',
+                Rule::exists('rccg_provinces', 'id')->where(fn ($q) => $q->where('rccg_region_id', $this->input('rccg_region_id'))),
+            ],
+            'account_type' => ['required', 'string', Rule::in(['individual', 'group', 'church'])],
+            'denomination' => [
+                Rule::requiredIf(fn () => $this->input('account_type') === 'individual'),
+                'nullable',
+                'string',
+                'max:255',
+            ],
+            'organization_name' => [
+                Rule::requiredIf(fn () => in_array($this->input('account_type'), ['group', 'church'], true)),
+                'nullable',
+                'string',
+                'max:255',
+            ],
+            'organization_website' => ['nullable', 'url', 'max:2048'],
+            'organization_social' => ['nullable', 'string', 'max:255'],
+            'region' => ['nullable', 'string'], // legacy/optional
+            'parish_name' => ['nullable', 'string'], // legacy/optional
             'profile_photo' => ['nullable', 'image', 'max:1024'], // 1MB max
         ];
     }

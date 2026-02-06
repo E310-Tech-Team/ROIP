@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Models\Role;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -19,14 +20,10 @@ class DatabaseSeeder extends Seeder
             StateSeeder::class,
             RoleSeeder::class,
             PermissionSeeder::class,
+            RccgDirectorySeeder::class,
         ]);
         
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-            'role_id' => 1, // Super Admin
-        ]);
+        // Keep DatabaseSeeder "safe" for production: do not create any default users here.
+        // For local/dev, register via UI or run a dedicated dev seeder/command.
     }
 }

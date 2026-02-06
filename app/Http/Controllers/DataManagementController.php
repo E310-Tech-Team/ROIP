@@ -80,15 +80,31 @@ class DataManagementController extends Controller
 
     private function exportOutreachSessionsCSV()
     {
-        $sessions = OutreachSession::with(['user', 'initiative', 'location.state'])->get();
+        $sessions = OutreachSession::with([
+            'user.rccgRegion',
+            'user.rccgProvince',
+            'initiative',
+            'location.state',
+        ])->get();
         
-        $csv = "ID,User Name,User Email,Initiative,Location,State,Souls Saved,Attendance,Rededications,Date,Notes,Created At\n";
+        $csv = "ID,User Name,User Email,User Phone,User RCCG Member,User RCCG Region,User RCCG Province,User Account Type,User Denomination,User Organization Name,User Organization Website,User Organization Social,User State Of Residence,User Address,Initiative,Location,State,Souls Saved,Attendance,Rededications,Date,Notes,Created At\n";
         
         foreach ($sessions as $session) {
             $csv .= implode(',', [
                 $session->id,
                 '"' . str_replace('"', '""', $session->user->name ?? '') . '"',
                 '"' . ($session->user->email ?? '') . '"',
+                '"' . ($session->user->phone ?? '') . '"',
+                '"' . ((($session->user?->is_rccg_member ?? false) ? 'Yes' : 'No')) . '"',
+                '"' . str_replace('"', '""', $session->user?->rccgRegion?->name ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user?->rccgProvince?->name ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user->account_type ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user->denomination ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user->organization_name ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user->organization_website ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user->organization_social ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user->state_of_residence ?? '') . '"',
+                '"' . str_replace('"', '""', $session->user->address ?? '') . '"',
                 '"' . str_replace('"', '""', $session->initiative->name ?? '') . '"',
                 '"' . str_replace('"', '""', $session->location->name ?? '') . '"',
                 '"' . str_replace('"', '""', $session->location->state->name ?? '') . '"',
@@ -106,18 +122,28 @@ class DataManagementController extends Controller
 
     private function exportUsersCSV()
     {
-        $users = User::with(['role', 'state'])->get();
+        $users = User::with(['role', 'state', 'rccgRegion', 'rccgProvince'])->get();
         
-        $csv = "ID,Name,Email,Role,State,Phone,Email Verified,Created At\n";
+        $csv = "ID,Name,Email,Phone,Account Type,RCCG Member,RCCG Region,RCCG Province,Denomination,Organization Name,Organization Website,Organization Social,State Of Residence,Address,Role,Coordinator State,Email Verified,Created At\n";
         
         foreach ($users as $user) {
             $csv .= implode(',', [
                 $user->id,
                 '"' . str_replace('"', '""', $user->name) . '"',
                 '"' . $user->email . '"',
+                '"' . ($user->phone ?? '') . '"',
+                '"' . ($user->account_type ?? '') . '"',
+                '"' . (($user->is_rccg_member ?? false) ? 'Yes' : 'No') . '"',
+                '"' . str_replace('"', '""', $user->rccgRegion?->name ?? '') . '"',
+                '"' . str_replace('"', '""', $user->rccgProvince?->name ?? '') . '"',
+                '"' . str_replace('"', '""', $user->denomination ?? '') . '"',
+                '"' . str_replace('"', '""', $user->organization_name ?? '') . '"',
+                '"' . str_replace('"', '""', $user->organization_website ?? '') . '"',
+                '"' . str_replace('"', '""', $user->organization_social ?? '') . '"',
+                '"' . str_replace('"', '""', $user->state_of_residence ?? '') . '"',
+                '"' . str_replace('"', '""', $user->address ?? '') . '"',
                 '"' . ($user->role->name ?? 'N/A') . '"',
                 '"' . ($user->state->name ?? 'N/A') . '"',
-                '"' . ($user->phone ?? '') . '"',
                 $user->email_verified_at ? 'Yes' : 'No',
                 '"' . $user->created_at->toDateTimeString() . '"'
             ]) . "\n";

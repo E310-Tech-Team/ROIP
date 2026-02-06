@@ -1,409 +1,768 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex flex-col space-y-4">
-            <h2 class="font-semibold text-xl md:text-2xl text-gray-800 leading-tight">
-                {{ __('Analytics Dashboard') }}
-            </h2>
-            
-            <!-- Date Range Filter -->
-            <form method="GET" action="{{ route('analytics.index') }}" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
-                <div class="flex items-center gap-2 flex-1">
-                    <input type="date" name="start_date" value="{{ request('start_date', $startDate->format('Y-m-d')) }}" 
-                           class="flex-1 rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary">
-                    <span class="text-gray-500 text-sm">to</span>
-                    <input type="date" name="end_date" value="{{ request('end_date', $endDate->format('Y-m-d')) }}" 
-                           class="flex-1 rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary">
+        <div class="flex flex-col gap-4">
+            <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+                <div>
+                    <h2 class="font-semibold text-xl md:text-2xl text-gray-800 leading-tight">
+                        {{ __('Analytics') }}
+                    </h2>
+                    <p class="text-xs md:text-sm text-gray-500">
+                        {{ $startDate->format('M d, Y') }} - {{ $endDate->format('M d, Y') }}
+                        <span class="mx-2 text-gray-300">|</span>
+                        Compared to {{ $prevStartDate->format('M d, Y') }} - {{ $prevEndDate->format('M d, Y') }}
+                    </p>
                 </div>
-                <button type="submit" class="bg-brand-primary text-white px-4 py-2 rounded-md hover:bg-brand-dark-green transition text-sm font-semibold whitespace-nowrap">
-                    Update
-                </button>
+            </div>
+
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('analyticsFilters', () => ({
+                rccgRegionId: @js(request("rccg_region_id", $filters["rccg_region_id"] ?? "")),
+                rccgProvinceId: @js(request("rccg_province_id", $filters["rccg_province_id"] ?? "")),
+                rccgProvinces: @js($rccgProvinces ?? []),
+                get filteredRccgProvinces() {
+                    const rid = String(this.rccgRegionId || "");
+                    return this.rccgProvinces.filter(p => String(p.rccg_region_id) === rid);
+                }
+            }));
+        });
+    </script>
+
+    <form
+        method="GET"
+        action="{{ route('analytics.index') }}"
+        class="bg-white/80 backdrop-blur rounded-xl border border-gray-200 shadow-sm p-4"
+        x-data="analyticsFilters"
+    >
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">Start Date</label>
+                        <input
+                            type="date"
+                            name="start_date"
+                            value="{{ request('start_date', $startDate->format('Y-m-d')) }}"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">End Date</label>
+                        <input
+                            type="date"
+                            name="end_date"
+                            value="{{ request('end_date', $endDate->format('Y-m-d')) }}"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">Time Grain</label>
+                        <select
+                            name="grain"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                            <option value="day" {{ ($filters['grain'] ?? 'month') === 'day' ? 'selected' : '' }}>Day</option>
+                            <option value="week" {{ ($filters['grain'] ?? 'month') === 'week' ? 'selected' : '' }}>Week</option>
+                            <option value="month" {{ ($filters['grain'] ?? 'month') === 'month' ? 'selected' : '' }}>Month</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">Account Type</label>
+                        <select
+                            name="account_type"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                            <option value="">All</option>
+                            <option value="individual" {{ ($filters['account_type'] ?? '') === 'individual' ? 'selected' : '' }}>Individual</option>
+                            <option value="group" {{ ($filters['account_type'] ?? '') === 'group' ? 'selected' : '' }}>Group</option>
+                            <option value="church" {{ ($filters['account_type'] ?? '') === 'church' ? 'selected' : '' }}>Church</option>
+                        </select>
+                    </div>
+
+                    <div class="lg:col-span-2">
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">Initiatives</label>
+                        <x-multi-select
+                            name="initiative_ids[]"
+                            :options="$availableInitiatives->map(fn($i) => ['id' => $i->id, 'name' => $i->name])"
+                            :selected="$filters['initiative_ids'] ?? []"
+                            placeholder="All initiatives"
+                        />
+                    </div>
+
+	                    <div>
+	                        <label class="block text-xs font-semibold text-gray-500 mb-1">RCCG Member</label>
+	                        <select
+	                            name="is_rccg_member"
+	                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+	                        >
+	                            <option value="">All</option>
+	                            <option value="1" {{ ($filters['is_rccg_member'] ?? null) === true ? 'selected' : '' }}>RCCG</option>
+	                            <option value="0" {{ ($filters['is_rccg_member'] ?? null) === false ? 'selected' : '' }}>Non-RCCG</option>
+	                        </select>
+	                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">RCCG Region</label>
+                        <select
+                            name="rccg_region_id"
+                            x-model="rccgRegionId"
+                            @change="rccgProvinceId=''"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                            <option value="">All</option>
+                            @foreach($rccgRegions as $region)
+                                <option value="{{ $region->id }}">{{ $region->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">RCCG Province</label>
+                        <select
+                            name="rccg_province_id"
+                            x-model="rccgProvinceId"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                            <option value="">All</option>
+                            <template x-for="p in filteredRccgProvinces" :key="p.id">
+                                <option :value="p.id" x-text="p.name"></option>
+                            </template>
+                        </select>
+                    </div>
+
+	                    @if($user->hasRole(\App\Models\Role::SUPER_ADMIN) || $user->hasRole(\App\Models\Role::INITIATIVE_ADMIN))
+	                        <div>
+	                            <label class="block text-xs font-semibold text-gray-500 mb-1">Outreach State</label>
+	                            <select
+	                                name="state_id"
+	                                class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+	                            >
+	                                <option value="">All</option>
+	                                @foreach($availableStates as $state)
+	                                    <option value="{{ $state->id }}" {{ (string) ($filters['state_id'] ?? '') === (string) $state->id ? 'selected' : '' }}>
+	                                        {{ $state->name }}
+	                                    </option>
+	                                @endforeach
+	                            </select>
+	                        </div>
+	                    @endif
+
+	                    <div>
+	                        <label class="block text-xs font-semibold text-gray-500 mb-1">Location</label>
+	                        <select
+	                            name="location_id"
+	                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+	                            {{ $availableLocations->count() ? '' : 'disabled' }}
+	                        >
+	                            <option value="">{{ $availableLocations->count() ? 'All' : 'Select state first' }}</option>
+	                            @foreach($availableLocations as $loc)
+	                                <option value="{{ $loc->id }}" {{ (string) ($filters['location_id'] ?? '') === (string) $loc->id ? 'selected' : '' }}>
+	                                    {{ $loc->name }}
+	                                </option>
+	                            @endforeach
+	                        </select>
+	                    </div>
+
+	                    <div>
+	                        <label class="block text-xs font-semibold text-gray-500 mb-1">User</label>
+	                        <select
+	                            name="user_id"
+	                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+	                        >
+	                            <option value="">All</option>
+	                            @foreach($availableUsers as $u)
+	                                <option value="{{ $u->id }}" {{ (string) ($filters['user_id'] ?? '') === (string) $u->id ? 'selected' : '' }}>
+	                                    {{ $u->name }} ({{ $u->email }})
+	                                </option>
+	                            @endforeach
+	                        </select>
+	                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">Min Attendance</label>
+                        <input
+                            type="number"
+                            name="min_attendance"
+                            min="0"
+                            value="{{ request('min_attendance', $filters['min_attendance'] ?? '') }}"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">Min Souls</label>
+                        <input
+                            type="number"
+                            name="min_souls"
+                            min="0"
+                            value="{{ request('min_souls', $filters['min_souls'] ?? '') }}"
+                            class="w-full rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring-brand-primary"
+                        >
+                    </div>
+                </div>
+
+                <div class="mt-4 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-end">
+                    <a
+                        href="{{ route('analytics.index') }}"
+                        class="inline-flex justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50"
+                    >
+                        Reset
+                    </a>
+                    <button
+                        type="submit"
+                        class="inline-flex justify-center rounded-md bg-brand-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark-green"
+                    >
+                        Apply Filters
+                    </button>
+                </div>
             </form>
         </div>
     </x-slot>
 
-    <div class="py-6 md:py-12 pb-24 md:pb-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 md:space-y-6">
-            
-            <!-- Enhanced Metrics Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-                <!-- Monthly Outreach Growth -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 md:p-6">
+    <div class="py-6 md:py-10 pb-24 md:pb-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+
+	            <!-- KPI Cards -->
+	            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+	                @foreach($kpiCards as $c)
+	                    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+	                        <div class="flex items-start justify-between gap-3">
+	                            <div class="min-w-0">
+	                                <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ $c['label'] }}</div>
+	                                <div class="mt-2 text-2xl font-bold text-gray-900 truncate">
+	                                    @if(($c['type'] ?? 'int') === 'pct1')
+	                                        {{ number_format((float) ($kpis[$c['key']]['value'] ?? 0), 1) }}%
+	                                    @elseif(($c['type'] ?? 'int') === 'num1')
+	                                        {{ number_format((float) ($kpis[$c['key']]['value'] ?? 0), 1) }}
+	                                    @else
+	                                        {{ number_format((int) ($kpis[$c['key']]['value'] ?? 0)) }}
+	                                    @endif
+	                                </div>
+	                            </div>
+	                            <div class="flex-shrink-0">
+	                                <div class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold {{ ((float) ($kpis[$c['key']]['delta_pct'] ?? 0)) >= 0 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700' }}">
+	                                    <span>{{ ((float) ($kpis[$c['key']]['delta_pct'] ?? 0)) >= 0 ? '▲' : '▼' }}</span>
+	                                    <span>{{ number_format(abs((float) ($kpis[$c['key']]['delta_pct'] ?? 0)), 1) }}%</span>
+	                                </div>
+	                                <div class="mt-1 text-[11px] text-gray-400 text-right">vs prev</div>
+	                            </div>
+	                        </div>
+	                    </div>
+	                @endforeach
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Active Reporters</div>
+                    <div class="mt-2 text-2xl font-bold text-gray-900">{{ number_format($activeReporters) }}</div>
+                    <div class="mt-1 text-xs text-gray-400">Unique users who submitted sessions</div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide">New Reporters</div>
+                    <div class="mt-2 text-2xl font-bold text-gray-900">{{ number_format($newReporters) }}</div>
+                    <div class="mt-1 text-xs text-gray-400">First submission in this period</div>
+                </div>
+            </div>
+
+            <!-- Trends -->
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
                     <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs md:text-sm font-medium text-gray-500">Monthly Growth</p>
-                            <p class="text-2xl md:text-3xl font-bold text-gray-900 mt-2">
-                                {{ number_format($growthRate, 1) }}%
-                            </p>
-                            <p class="text-xs text-gray-500 mt-1">vs last month</p>
-                        </div>
-                        <div class="h-12 w-12 md:h-16 md:w-16 rounded-full {{ $growthRate >= 0 ? 'bg-green-100' : 'bg-red-100' }} flex items-center justify-center flex-shrink-0">
-                            @if($growthRate >= 0)
-                                <svg class="w-6 h-6 md:w-8 md:h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
-                                </svg>
-                            @else
-                                <svg class="w-6 h-6 md:w-8 md:h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"></path>
-                                </svg>
-                            @endif
-                        </div>
+                        <h3 class="text-base font-semibold text-gray-900">Trends</h3>
+                        <div class="text-xs text-gray-400">Souls / Attendance / Sessions</div>
+                    </div>
+                    <div class="mt-4" style="height: 320px;">
+                        <canvas id="trendChart"></canvas>
                     </div>
                 </div>
 
-                <!-- Quarterly Growth -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 md:p-6">
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
                     <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs md:text-sm font-medium text-gray-500">Quarterly Growth</p>
-                            <p class="text-2xl md:text-3xl font-bold text-gray-900 mt-2">
-                                {{ number_format($quarterlyGrowth, 1) }}%
-                            </p>
-                            <p class="text-xs text-gray-500 mt-1">vs last quarter</p>
-                        </div>
-                        <div class="h-12 w-12 md:h-16 md:w-16 rounded-full {{ $quarterlyGrowth >= 0 ? 'bg-purple-100' : 'bg-red-100' }} flex items-center justify-center flex-shrink-0">
-                            @if($quarterlyGrowth >= 0)
-                                <svg class="w-6 h-6 md:w-8 md:h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
-                                </svg>
-                            @else
-                                <svg class="w-6 h-6 md:w-8 md:h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"></path>
-                                </svg>
-                            @endif
-                        </div>
+                        <h3 class="text-base font-semibold text-gray-900">Conversion Trend</h3>
+                        <div class="text-xs text-gray-400">Souls / Attendance</div>
                     </div>
-                </div>
-
-                <!-- Conversion Rate -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 md:p-6">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs md:text-sm font-medium text-gray-500">Conversion Rate</p>
-                            <p class="text-2xl md:text-3xl font-bold text-gray-900 mt-2">
-                                {{ $conversionRate->total_attendance > 0 ? number_format(($conversionRate->total_souls / $conversionRate->total_attendance) * 100, 1) : 0 }}%
-                            </p>
-                            <p class="text-xs text-gray-500 mt-1">souls / attendance</p>
-                        </div>
-                        <div class="h-12 w-12 md:h-16 md:w-16 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-6 h-6 md:w-8 md:h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                            </svg>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Avg Souls per Session -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 md:p-6">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs md:text-sm font-medium text-gray-500">Avg per Session</p>
-                            <p class="text-2xl md:text-3xl font-bold text-gray-900 mt-2">
-                                {{ number_format($conversionRate->avg_souls_per_session ?? 0, 1) }}
-                            </p>
-                            <p class="text-xs text-gray-500 mt-1">souls saved</p>
-                        </div>
-                        <div class="h-12 w-12 md:h-16 md:w-16 rounded-full bg-yellow-100 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-6 h-6 md:w-8 md:h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path>
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path>
-                            </svg>
-                        </div>
+                    <div class="mt-4" style="height: 320px;">
+                        <canvas id="conversionChart"></canvas>
                     </div>
                 </div>
             </div>
 
-            <!-- Monthly Trends Chart -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                <div class="p-4 md:p-6">
-                    <h3 class="text-base md:text-lg font-semibold text-gray-900 mb-4">Monthly Trends</h3>
-                    <div class="relative" style="min-height: 300px; height: 350px; max-height: 400px;">
-                        <canvas id="monthlyTrendsChart"></canvas>
+            <!-- Initiative + Geo -->
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Initiative Performance</h3>
+                        <div class="text-xs text-gray-400">Top by souls</div>
                     </div>
-                </div>
-            </div>
-
-            <!-- Initiative Performance & Geographic Distribution -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-                <!-- Initiative Performance -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-4 md:p-6">
-                        <h3 class="text-base md:text-lg font-semibold text-gray-900 mb-4">Initiative Performance</h3>
-                        <div class="relative" style="min-height: 280px; height: 300px; max-height: 350px;">
-                            <canvas id="initiativeChart"></canvas>
-                        </div>
+                    <div class="mt-4" style="height: 320px;">
+                        <canvas id="initiativeChart"></canvas>
                     </div>
-                </div>
-
-                <!-- Geographic Distribution -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-4 md:p-6">
-                        <h3 class="text-base md:text-lg font-semibold text-gray-900 mb-4">Geographic Distribution</h3>
-                        <div class="relative" style="min-height: 280px; height: 300px; max-height: 350px;">
-                            <canvas id="geoChart"></canvas>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Performance Insights & Geographic Details -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-                <!-- Day of Week Performance -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-4 md:p-6">
-                        <h3 class="text-base md:text-lg font-semibold text-gray-900 mb-4">Best Days for Outreach</h3>
-                        <div class="relative" style="min-height: 280px; height: 300px; max-height: 350px;">
-                            <canvas id="dayOfWeekChart"></canvas>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Geographic Breakdown Table -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-4 md:p-6">
-                        <h3 class="text-base md:text-lg font-semibold text-gray-900 mb-4">State Performance</h3>
-                        <div class="overflow-y-auto" style="max-height: 250px;">
-                            <table class="min-w-full">
-                                <thead class="bg-gray-50 sticky top-0">
-                                    <tr>
-                                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">State</th>
-                                        <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">Sessions</th>
-                                        <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">Souls</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-gray-200">
-                                    @forelse($geoDistribution as $state)
-                                        <tr class="hover:bg-gray-50">
-                                            <td class="px-3 py-2 text-sm font-medium text-gray-900">{{ $state->state_name }}</td>
-                                            <td class="px-3 py-2 text-sm text-gray-600 text-right">{{ number_format($state->outreach_count) }}</td>
-                                            <td class="px-3 py-2 text-sm font-bold text-brand-primary text-right">{{ number_format($state->total_souls) }}</td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="3" class="px-3 py-4 text-sm text-gray-500 text-center">No data available</td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Top Performers -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                <div class="p-4 md:p-6">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Top Performers (Light Bearers)</h3>
-                    <div class="overflow-x-auto -mx-4 md:mx-0">
-                        <table class="min-w-full divide-y divide-gray-200">
-                            <thead>
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-xs uppercase text-gray-500">
                                 <tr>
-                                    <th class="px-3 md:px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
-                                    <th class="px-3 md:px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                                    <th class="px-3 md:px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        <span class="hidden sm:inline">Total Outreaches</span>
-                                        <span class="sm:hidden">Outreach</span>
-                                    </th>
-                                    <th class="px-3 md:px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Souls</th>
+                                    <th class="text-left py-2 pr-3">Initiative</th>
+                                    <th class="text-right py-2 px-3">Sessions</th>
+                                    <th class="text-right py-2 px-3">Attendance</th>
+                                    <th class="text-right py-2 px-3">Souls</th>
+                                    <th class="text-right py-2 pl-3">Conv.</th>
                                 </tr>
                             </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
-                                @foreach($topPerformers as $index => $performer)
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($initiativeStats as $row)
                                     <tr class="hover:bg-gray-50">
-                                        <td class="px-3 md:px-6 py-4 whitespace-nowrap">
-                                            <div class="flex items-center">
-                                                @if($index < 3)
-                                                    <span class="inline-flex items-center justify-center h-8 w-8 rounded-full {{ $index === 0 ? 'bg-yellow-100 text-yellow-800' : ($index === 1 ? 'bg-gray-100 text-gray-800' : 'bg-orange-100 text-orange-800') }} font-bold text-xs">
-                                                        {{ $index + 1 }}
-                                                    </span>
-                                                @else
-                                                    <span class="text-gray-500 font-medium text-sm">{{ $index + 1 }}</span>
-                                                @endif
-                                            </div>
-                                        </td>
-                                        <td class="px-3 md:px-6 py-4">
-                                            <div class="flex items-center">
-                                                <div class="h-8 w-8 md:h-10 md:w-10 rounded-full bg-brand-primary/10 text-brand-primary flex items-center justify-center font-semibold mr-2 md:mr-3 text-xs md:text-sm flex-shrink-0">
-                                                    {{ strtoupper(substr($performer->name, 0, 1)) }}
-                                                </div>
-                                                <div class="min-w-0">
-                                                    <div class="text-xs md:text-sm font-medium text-gray-900 truncate">{{ $performer->name }}</div>
-                                                    <div class="text-xs text-gray-500 truncate hidden sm:block">{{ $performer->email }}</div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td class="px-3 md:px-6 py-4 whitespace-nowrap text-xs md:text-sm text-gray-900">
-                                            {{ number_format($performer->total_outreaches) }}
-                                        </td>
-                                        <td class="px-3 md:px-6 py-4 whitespace-nowrap text-xs md:text-sm font-bold text-brand-primary">
-                                            {{ number_format($performer->outreach_sessions_sum_souls_saved ?? 0) }}
-                                        </td>
+                                        <td class="py-2 pr-3 font-medium text-gray-900">{{ $row['name'] }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['sessions']) }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['attendance']) }}</td>
+                                        <td class="py-2 px-3 text-right font-semibold text-brand-primary">{{ number_format($row['souls']) }}</td>
+                                        <td class="py-2 pl-3 text-right text-gray-700">{{ number_format($row['conversion_rate'], 1) }}%</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="py-6 text-center text-gray-500">No data</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Geography</h3>
+                        <div class="text-xs text-gray-400">Top by souls</div>
+                    </div>
+                    <div class="mt-4" style="height: 320px;">
+                        <canvas id="geoChart"></canvas>
+                    </div>
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="text-left py-2 pr-3">Area</th>
+                                    <th class="text-right py-2 px-3">Sessions</th>
+                                    <th class="text-right py-2 px-3">Attendance</th>
+                                    <th class="text-right py-2 px-3">Souls</th>
+                                    <th class="text-right py-2 pl-3">Conv.</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($geoStats as $row)
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="py-2 pr-3 font-medium text-gray-900">{{ $row['label'] }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['sessions']) }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['attendance']) }}</td>
+                                        <td class="py-2 px-3 text-right font-semibold text-brand-primary">{{ number_format($row['souls']) }}</td>
+                                        <td class="py-2 pl-3 text-right text-gray-700">{{ number_format($row['conversion_rate'], 1) }}%</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="py-6 text-center text-gray-500">No data</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RCCG + Account Type -->
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">RCCG vs Non-RCCG</h3>
+                        <div class="text-xs text-gray-400">Souls share</div>
+                    </div>
+                    <div class="mt-4" style="height: 320px;">
+                        <canvas id="rccgSplitChart"></canvas>
+                    </div>
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="text-left py-2 pr-3">Group</th>
+                                    <th class="text-right py-2 px-3">Sessions</th>
+                                    <th class="text-right py-2 px-3">Attendance</th>
+                                    <th class="text-right py-2 pl-3">Souls</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @foreach($rccgSplit as $row)
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="py-2 pr-3 font-medium text-gray-900">{{ $row['label'] }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['sessions']) }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['attendance']) }}</td>
+                                        <td class="py-2 pl-3 text-right font-semibold text-brand-primary">{{ number_format($row['souls']) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
                 </div>
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Account Type</h3>
+                        <div class="text-xs text-gray-400">Top by souls</div>
+                    </div>
+                    <div class="mt-4" style="height: 320px;">
+                        <canvas id="accountTypeChart"></canvas>
+                    </div>
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="text-left py-2 pr-3">Type</th>
+                                    <th class="text-right py-2 px-3">Sessions</th>
+                                    <th class="text-right py-2 px-3">Attendance</th>
+                                    <th class="text-right py-2 px-3">Souls</th>
+                                    <th class="text-right py-2 pl-3">Conv.</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($accountTypeStats as $row)
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="py-2 pr-3 font-medium text-gray-900">{{ strtoupper($row['account_type']) }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['sessions']) }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['attendance']) }}</td>
+                                        <td class="py-2 px-3 text-right font-semibold text-brand-primary">{{ number_format($row['souls']) }}</td>
+                                        <td class="py-2 pl-3 text-right text-gray-700">{{ number_format($row['conversion_rate'], 1) }}%</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="py-6 text-center text-gray-500">No data</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
+
+            <!-- RCCG Directory -->
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">RCCG Regions</h3>
+                        <div class="text-xs text-gray-400">Top by souls</div>
+                    </div>
+                    <div class="mt-4" style="height: 320px;">
+                        <canvas id="rccgRegionChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Top RCCG Provinces</h3>
+                        <div class="text-xs text-gray-400">Top by souls</div>
+                    </div>
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="text-left py-2 pr-3">Province</th>
+                                    <th class="text-left py-2 px-3">Region</th>
+                                    <th class="text-right py-2 px-3">Sessions</th>
+                                    <th class="text-right py-2 px-3">Souls</th>
+                                    <th class="text-right py-2 pl-3">Conv.</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($rccgProvinceStats as $row)
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="py-2 pr-3 font-medium text-gray-900">{{ $row['name'] }}</td>
+                                        <td class="py-2 px-3 text-gray-700">{{ $row['region_name'] ?? '' }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['sessions']) }}</td>
+                                        <td class="py-2 px-3 text-right font-semibold text-brand-primary">{{ number_format($row['souls']) }}</td>
+                                        <td class="py-2 pl-3 text-right text-gray-700">{{ number_format($row['conversion_rate'], 1) }}%</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="py-6 text-center text-gray-500">No data</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Top Performers + Data Quality -->
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                <div class="xl:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Top Performers</h3>
+                        <div class="text-xs text-gray-400">Top by souls</div>
+                    </div>
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="text-left py-2 pr-3">User</th>
+                                    <th class="text-right py-2 px-3">Sessions</th>
+                                    <th class="text-right py-2 px-3">Attendance</th>
+                                    <th class="text-right py-2 px-3">Souls</th>
+                                    <th class="text-right py-2 pl-3">Conv.</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($topPerformers as $row)
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="py-2 pr-3">
+                                            <div class="font-medium text-gray-900">{{ $row['name'] }}</div>
+                                            <div class="text-xs text-gray-400">{{ $row['email'] }}</div>
+                                        </td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['sessions']) }}</td>
+                                        <td class="py-2 px-3 text-right text-gray-700">{{ number_format($row['attendance']) }}</td>
+                                        <td class="py-2 px-3 text-right font-semibold text-brand-primary">{{ number_format($row['souls']) }}</td>
+                                        <td class="py-2 pl-3 text-right text-gray-700">{{ number_format($row['conversion_rate'], 1) }}%</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="py-6 text-center text-gray-500">No data</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Data Quality</h3>
+                        <div class="text-xs text-gray-400">{{ number_format($dataQuality['sessions'] ?? 0) }} sessions</div>
+                    </div>
+
+                    <div class="mt-6">
+                        <div class="flex items-center justify-between text-sm">
+                            <div class="text-gray-700 font-medium">Notes Filled</div>
+                            <div class="text-gray-500">{{ number_format($dataQuality['with_notes_pct'] ?? 0, 1) }}%</div>
+                        </div>
+                        <div class="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden">
+                            <div class="h-2 bg-brand-primary" style="width: {{ min(100, max(0, (float) ($dataQuality['with_notes_pct'] ?? 0))) }}%"></div>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-400">
+                            {{ number_format($dataQuality['with_notes'] ?? 0) }} of {{ number_format($dataQuality['sessions'] ?? 0) }}
+                        </div>
+                    </div>
+
+                    <div class="mt-6">
+                        <div class="flex items-center justify-between text-sm">
+                            <div class="text-gray-700 font-medium">Custom Fields Used</div>
+                            <div class="text-gray-500">{{ number_format($dataQuality['with_custom_pct'] ?? 0, 1) }}%</div>
+                        </div>
+                        <div class="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden">
+                            <div class="h-2 bg-gold" style="width: {{ min(100, max(0, (float) ($dataQuality['with_custom_pct'] ?? 0))) }}%"></div>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-400">
+                            {{ number_format($dataQuality['with_custom'] ?? 0) }} of {{ number_format($dataQuality['sessions'] ?? 0) }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </div>
 
     @push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script>
-        // Monthly Trends Chart
-        const monthlyCtx = document.getElementById('monthlyTrendsChart').getContext('2d');
-        new Chart(monthlyCtx, {
-            type: 'line',
-            data: {
-                labels: {!! json_encode($monthlyData->pluck('month')) !!},
-                datasets: [
-                    {
-                        label: 'Souls Saved',
-                        data: {!! json_encode($monthlyData->pluck('total_souls')) !!},
-                        borderColor: '#006400',
-                        backgroundColor: 'rgba(0, 100, 0, 0.1)',
-                        tension: 0.4,
-                        fill: true
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+        <script>
+            const timeSeries = @js($timeSeries ?? []);
+            const initiativeStats = @js($initiativeStats ?? []);
+            const geoStats = @js($geoStats ?? []);
+            const rccgSplit = @js($rccgSplit ?? []);
+            const rccgRegionStats = @js($rccgRegionStats ?? []);
+            const accountTypeStats = @js($accountTypeStats ?? []);
+
+            const labels = timeSeries.map(r => r.bucket);
+            const souls = timeSeries.map(r => r.souls);
+            const attendance = timeSeries.map(r => r.attendance);
+            const sessions = timeSeries.map(r => r.sessions);
+            const conversion = timeSeries.map(r => r.conversion_rate);
+
+            const ctxTrend = document.getElementById('trendChart');
+            if (ctxTrend) {
+                new Chart(ctxTrend, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: 'Souls',
+                                data: souls,
+                                borderColor: '#006400',
+                                backgroundColor: 'rgba(0,100,0,0.10)',
+                                tension: 0.35,
+                                fill: true,
+                            },
+                            {
+                                label: 'Attendance',
+                                data: attendance,
+                                borderColor: '#D4AF37',
+                                backgroundColor: 'rgba(212,175,55,0.10)',
+                                tension: 0.35,
+                                fill: true,
+                            },
+                            {
+                                label: 'Sessions',
+                                data: sessions,
+                                borderColor: '#2C3E50',
+                                backgroundColor: 'rgba(44,62,80,0.06)',
+                                tension: 0.35,
+                                fill: true,
+                            },
+                        ],
                     },
-                    {
-                        label: 'Outreach Count',
-                        data: {!! json_encode($monthlyData->pluck('outreach_count')) !!},
-                        borderColor: '#D4AF37',
-                        backgroundColor: 'rgba(212, 175, 55, 0.1)',
-                        tension: 0.4,
-                        fill: true
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'top',
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true
-                    }
-                }
-            }
-        });
-
-        // Initiative Performance Chart
-        const initiativeCtx = document.getElementById('initiativeChart').getContext('2d');
-        new Chart(initiativeCtx, {
-            type: 'bar',
-            data: {
-                labels: {!! json_encode($initiativePerformance->pluck('name')) !!},
-                datasets: [{
-                    label: 'Souls Saved',
-                    data: {!! json_encode($initiativePerformance->pluck('total_souls')) !!},
-                    backgroundColor: '#006400',
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true
-                    }
-                }
-            }
-        });
-
-        // Geographic Distribution Chart
-        const geoCtx = document.getElementById('geoChart').getContext('2d');
-        new Chart(geoCtx, {
-            type: 'doughnut',
-            data: {
-                labels: {!! json_encode($geoDistribution->pluck('state_name')) !!},
-                datasets: [{
-                    data: {!! json_encode($geoDistribution->pluck('total_souls')) !!},
-                    backgroundColor: [
-                        '#006400',
-                        '#1a4d2e',
-                        '#90EE90',
-                        '#D4AF37',
-                        '#2C3E50',
-                        '#6B7280'
-                    ]
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'right'
-                    }
-                }
-            }
-        });
-
-        // Day of Week Performance Chart
-        const dayCtx = document.getElementById('dayOfWeekChart').getContext('2d');
-        const dayOrder = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const dayData = {!! json_encode($dayOfWeekData) !!};
-        
-        // Sort data by day of week order
-        const sortedDayData = dayOrder.map(day => {
-            const found = dayData.find(d => d.day_name === day);
-            return found ? found.total_souls : 0;
-        });
-
-        new Chart(dayCtx, {
-            type: 'bar',
-            data: {
-                labels: dayOrder,
-                datasets: [{
-                    label: 'Souls Saved',
-                    data: sortedDayData,
-                    backgroundColor: [
-                        '#D4AF37', '#D4AF37', '#006400', '#006400', 
-                        '#006400', '#D4AF37', '#1a4d2e'
-                    ],
-                    borderRadius: 4,
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: false
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom' },
+                        },
+                        scales: {
+                            y: { beginAtZero: true },
+                        },
                     },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                const dayName = context.label;
-                                const found = dayData.find(d => d.day_name === dayName);
-                                const sessions = found ? found.session_count : 0;
-                                return [
-                                    `Souls Saved: ${context.formattedValue}`,
-                                    `Sessions: ${sessions}`
-                                ];
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            stepSize: 1
-                        }
-                    }
-                }
+                });
             }
-        });
-    </script>
+
+            const ctxConv = document.getElementById('conversionChart');
+            if (ctxConv) {
+                new Chart(ctxConv, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: 'Conversion %',
+                                data: conversion,
+                                borderColor: '#3B82F6',
+                                backgroundColor: 'rgba(59,130,246,0.10)',
+                                tension: 0.35,
+                                fill: true,
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom' },
+                            tooltip: {
+                                callbacks: {
+                                    label: (ctx) => `${ctx.parsed.y.toFixed(1)}%`,
+                                },
+                            },
+                        },
+                        scales: {
+                            y: { beginAtZero: true },
+                        },
+                    },
+                });
+            }
+
+            const ctxInit = document.getElementById('initiativeChart');
+            if (ctxInit) {
+                const initLabels = initiativeStats.slice(0, 12).map(r => r.name);
+                const initSouls = initiativeStats.slice(0, 12).map(r => r.souls);
+                new Chart(ctxInit, {
+                    type: 'bar',
+                    data: {
+                        labels: initLabels,
+                        datasets: [{
+                            label: 'Souls',
+                            data: initSouls,
+                            backgroundColor: '#006400',
+                            borderRadius: 6,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true } },
+                    },
+                });
+            }
+
+            const ctxGeo = document.getElementById('geoChart');
+            if (ctxGeo) {
+                const geoLabels = geoStats.map(r => r.label);
+                const geoSouls = geoStats.map(r => r.souls);
+                new Chart(ctxGeo, {
+                    type: 'bar',
+                    data: {
+                        labels: geoLabels,
+                        datasets: [{
+                            label: 'Souls',
+                            data: geoSouls,
+                            backgroundColor: '#D4AF37',
+                            borderRadius: 6,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { ticks: { maxRotation: 0, autoSkip: true } },
+                            y: { beginAtZero: true },
+                        },
+                    },
+                });
+            }
+
+            const ctxRccgSplit = document.getElementById('rccgSplitChart');
+            if (ctxRccgSplit) {
+                new Chart(ctxRccgSplit, {
+                    type: 'doughnut',
+                    data: {
+                        labels: rccgSplit.map(r => r.label),
+                        datasets: [{
+                            data: rccgSplit.map(r => r.souls),
+                            backgroundColor: ['#006400', '#6B7280'],
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom' } },
+                    },
+                });
+            }
+
+            const ctxAcct = document.getElementById('accountTypeChart');
+            if (ctxAcct) {
+                new Chart(ctxAcct, {
+                    type: 'bar',
+                    data: {
+                        labels: accountTypeStats.map(r => String(r.account_type || '').toUpperCase()),
+                        datasets: [{
+                            label: 'Souls',
+                            data: accountTypeStats.map(r => r.souls),
+                            backgroundColor: '#1a4d2e',
+                            borderRadius: 6,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true } },
+                    },
+                });
+            }
+
+            const ctxRccgRegion = document.getElementById('rccgRegionChart');
+            if (ctxRccgRegion) {
+                new Chart(ctxRccgRegion, {
+                    type: 'bar',
+                    data: {
+                        labels: rccgRegionStats.map(r => r.name),
+                        datasets: [{
+                            label: 'Souls',
+                            data: rccgRegionStats.map(r => r.souls),
+                            backgroundColor: '#006400',
+                            borderRadius: 6,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { ticks: { maxRotation: 0, autoSkip: true } },
+                            y: { beginAtZero: true },
+                        },
+                    },
+                });
+            }
+        </script>
     @endpush
 </x-app-layout>

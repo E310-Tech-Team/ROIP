@@ -3,7 +3,7 @@
 .env
 .env.backup
 .env.production
-.env.production.example
+.env.staging
 .phpactor.json
 .phpunit.result.cache
 /.fleet
@@ -24,9 +24,17 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
+# Local-only seed data copies (tracked seed lives under database/seeders/data/)
+/DIRECTORIES.csv
+/DIRECTORIES.xlsx
+
 # Laravel specific
 /storage/app/backups/*
 !/storage/app/backups/.gitignore
+/storage/app/exports/*
+!/storage/app/exports/.gitignore
+/storage/app/private/*
+/storage/app/public/*
 /storage/framework/cache/data/*
 /storage/framework/views/*.php
 /storage/framework/sessions/*

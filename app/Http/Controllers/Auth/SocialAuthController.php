@@ -20,6 +20,10 @@ class SocialAuthController extends Controller
      */
     public function redirectToProvider($provider)
     {
+        if (!in_array($provider, ['google', 'facebook'], true)) {
+            abort(404);
+        }
+
         return Socialite::driver($provider)->redirect();
     }
 
@@ -31,13 +35,22 @@ class SocialAuthController extends Controller
      */
     public function handleProviderCallback($provider)
     {
+        if (!in_array($provider, ['google', 'facebook'], true)) {
+            abort(404);
+        }
+
         try {
             $socialUser = Socialite::driver($provider)->user();
         } catch (\Exception $e) {
             return redirect('/login')->withErrors(['email' => 'Unable to login with ' . ucfirst($provider) . '. Please try again.']);
         }
 
+        if (!$socialUser->getEmail()) {
+            return redirect('/login')->withErrors(['email' => 'Your ' . ucfirst($provider) . ' account did not provide an email address. Please use email/password registration.']);
+        }
+
         $user = User::where('email', $socialUser->getEmail())->first();
+        $lightBearerRoleId = Role::where('name', Role::LIGHT_BEARER)->value('id');
 
         if ($user) {
             // User exists, update their social ID if not present
@@ -57,18 +70,17 @@ class SocialAuthController extends Controller
         } else {
             // Create a new user
             $user = User::create([
-                'name' => $socialUser->getName(),
+                'name' => $socialUser->getName() ?: 'New User',
                 'email' => $socialUser->getEmail(),
                 'password' => Hash::make(Str::random(16)), // Random password
                 'avatar' => $socialUser->getAvatar(), 
-                'role_id' => 4, // Default to Light Bearer (ID 4 based on seeder assumption, we should check this)
+                'role_id' => $lightBearerRoleId, // Null-safe if seeders haven't been run
                 $provider . '_id' => $socialUser->getId(),
                 'email_verified_at' => now(), // Social login implies verification usually
+                // Defaults; user should still review/complete these in profile.
+                'is_rccg_member' => false,
+                'account_type' => 'individual',
             ]);
-            
-            // We should ensure the role exists or default safely. 
-            // In the seeder: 1=SuperAdmin, 2=InitiativeAdmin, 3=StateCoord, 4=LightBearer.
-            // Let's assume 4 is light bearer.
         }
 
         Auth::login($user);

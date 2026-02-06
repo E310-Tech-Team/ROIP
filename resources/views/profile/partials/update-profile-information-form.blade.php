@@ -75,6 +75,102 @@
             <x-input-error class="mt-2" :messages="$errors->get('phone')" />
         </div>
 
+        <script>
+            document.addEventListener('alpine:init', () => {
+                Alpine.data('profileForm', () => ({
+                    isRccgMember: @js(old("is_rccg_member", (string) (($user->is_rccg_member ?? 0) ? 1 : 0))),
+                    accountType: @js(old("account_type", $user->account_type ?? "")),
+                    rccgRegionId: @js(old("rccg_region_id", $user->rccg_region_id ?? "")),
+                    rccgProvinceId: @js(old("rccg_province_id", $user->rccg_province_id ?? "")),
+                    rccgProvinces: @js($rccgProvinces ?? []),
+                    get filteredRccgProvinces() {
+                        const rid = String(this.rccgRegionId || "");
+                        return this.rccgProvinces.filter(p => String(p.rccg_region_id) === rid);
+                    }
+                }));
+            });
+        </script>
+        <div x-data="profileForm">
+            <!-- RCCG Member Status -->
+            <div>
+                <span class="block font-medium text-sm text-gray-700">Are you an RCCG Member?</span>
+                <div class="mt-2 space-x-4">
+                    <label class="inline-flex items-center">
+                        <input type="radio" name="is_rccg_member" value="1" x-model="isRccgMember" class="text-brand-primary focus:ring-brand-primary" required>
+                        <span class="ml-2">Yes</span>
+                    </label>
+                    <label class="inline-flex items-center">
+                        <input type="radio" name="is_rccg_member" value="0" x-model="isRccgMember" @change="rccgRegionId=''; rccgProvinceId='';" class="text-brand-primary focus:ring-brand-primary">
+                        <span class="ml-2">No</span>
+                    </label>
+                </div>
+                <x-input-error class="mt-2" :messages="$errors->get('is_rccg_member')" />
+            </div>
+
+            <!-- RCCG Directory (only if RCCG Member) -->
+            <div class="mt-4" x-show="isRccgMember === '1'">
+                <x-input-label for="rccg_region_id" :value="__('RCCG Region')" />
+                <select id="rccg_region_id" name="rccg_region_id" x-model="rccgRegionId" @change="rccgProvinceId=''" class="block mt-1 w-full border-gray-300 focus:border-brand-primary focus:ring-brand-primary rounded-md shadow-sm">
+                    <option value="">Select Region</option>
+                    @isset($rccgRegions)
+                        @foreach($rccgRegions as $region)
+                            <option value="{{ $region->id }}">{{ $region->name }}</option>
+                        @endforeach
+                    @endisset
+                </select>
+                <x-input-error class="mt-2" :messages="$errors->get('rccg_region_id')" />
+            </div>
+
+            <div class="mt-4" x-show="isRccgMember === '1'">
+                <x-input-label for="rccg_province_id" :value="__('RCCG Province')" />
+                <select id="rccg_province_id" name="rccg_province_id" x-model="rccgProvinceId" class="block mt-1 w-full border-gray-300 focus:border-brand-primary focus:ring-brand-primary rounded-md shadow-sm">
+                    <option value="">Select Province</option>
+                    <template x-for="p in filteredRccgProvinces" :key="p.id">
+                        <option :value="p.id" x-text="p.name"></option>
+                    </template>
+                </select>
+                <x-input-error class="mt-2" :messages="$errors->get('rccg_province_id')" />
+            </div>
+
+            <!-- Account Type + Conditional Fields -->
+            <div class="mt-4">
+                <x-input-label for="account_type" :value="__('You Are Registered As')" />
+                <select id="account_type" name="account_type" x-model="accountType" class="block mt-1 w-full border-gray-300 focus:border-brand-primary focus:ring-brand-primary rounded-md shadow-sm" required>
+                    <option value="">Select One</option>
+                    <option value="individual">Individual</option>
+                    <option value="group">Group</option>
+                    <option value="church">Church</option>
+                </select>
+                <x-input-error class="mt-2" :messages="$errors->get('account_type')" />
+            </div>
+
+            <div x-show="accountType === 'individual'" class="mt-4">
+                <x-input-label for="denomination" :value="__('Denomination')" />
+                <x-text-input id="denomination" name="denomination" type="text" class="mt-1 block w-full" :value="old('denomination', $user->denomination)" />
+                <x-input-error class="mt-2" :messages="$errors->get('denomination')" />
+            </div>
+
+            <div x-show="accountType === 'group' || accountType === 'church'" class="mt-4 space-y-4">
+                <div>
+                    <label for="organization_name" class="block font-medium text-sm text-gray-700" x-text="accountType === 'church' ? 'Church Name' : 'Group Name'"></label>
+                    <x-text-input id="organization_name" name="organization_name" type="text" class="mt-1 block w-full" :value="old('organization_name', $user->organization_name)" />
+                    <x-input-error class="mt-2" :messages="$errors->get('organization_name')" />
+                </div>
+
+                <div>
+                    <label for="organization_website" class="block font-medium text-sm text-gray-700" x-text="accountType === 'church' ? 'Church Website (optional)' : 'Group Website (optional)'"></label>
+                    <x-text-input id="organization_website" name="organization_website" type="url" class="mt-1 block w-full" :value="old('organization_website', $user->organization_website)" placeholder="https://example.com" />
+                    <x-input-error class="mt-2" :messages="$errors->get('organization_website')" />
+                </div>
+
+                <div>
+                    <label for="organization_social" class="block font-medium text-sm text-gray-700" x-text="accountType === 'church' ? 'Church Social Media (optional)' : 'Group Social Media (optional)'"></label>
+                    <x-text-input id="organization_social" name="organization_social" type="text" class="mt-1 block w-full" :value="old('organization_social', $user->organization_social)" placeholder="@handle or URL" />
+                    <x-input-error class="mt-2" :messages="$errors->get('organization_social')" />
+                </div>
+            </div>
+        </div>
+
         <!-- State of Residence -->
         <div>
             <x-input-label for="state_of_residence" :value="__('State of Residence')" />
@@ -92,42 +188,8 @@
         <!-- Address -->
         <div>
             <x-input-label for="address" :value="__('Address')" />
-            <textarea id="address" name="address" class="block mt-1 w-full border-gray-300 focus:border-brand-primary focus:ring-brand-primary rounded-md shadow-sm" rows="2">{{ old('address', $user->address) }}</textarea>
+            <textarea id="address" name="address" class="block mt-1 w-full border-gray-300 focus:border-brand-primary focus:ring-brand-primary rounded-md shadow-sm" rows="2" required>{{ old('address', $user->address) }}</textarea>
             <x-input-error class="mt-2" :messages="$errors->get('address')" />
-        </div>
-
-        <!-- RCCG Member Status & Region/Parish -->
-        <div x-data="{ isRccg: {{ old('is_rccg_member', $user->is_rccg_member ?? 1) ? 'true' : 'false' }} }">
-            <span class="block font-medium text-sm text-gray-700">Are you an RCCG Member?</span>
-            <div class="mt-2 space-x-4">
-                <label class="inline-flex items-center">
-                    <input type="radio" name="is_rccg_member" value="1" x-model="isRccg" :checked="isRccg" class="text-brand-primary focus:ring-brand-primary">
-                    <span class="ml-2">Yes</span>
-                </label>
-                <label class="inline-flex items-center">
-                    <input type="radio" name="is_rccg_member" value="0" x-model="isRccg" @click="isRccg = false" class="text-brand-primary focus:ring-brand-primary">
-                    <span class="ml-2">No</span>
-                </label>
-            </div>
-
-            <!-- Region (Conditional) -->
-            <div x-show="isRccg" class="mt-4">
-                <x-input-label for="region" :value="__('Region')" />
-                <select id="region" name="region" class="block mt-1 w-full border-gray-300 focus:border-brand-primary focus:ring-brand-primary rounded-md shadow-sm">
-                    <option value="">Select Region</option>
-                    @for($i = 1; $i <= 120; $i++)
-                        <option value="Region {{ $i }}" {{ old('region', $user->region) == "Region $i" ? 'selected' : '' }}>Region {{ $i }}</option>
-                    @endfor
-                </select>
-                <x-input-error class="mt-2" :messages="$errors->get('region')" />
-            </div>
-
-            <!-- Parish Name (Conditional) -->
-            <div x-show="isRccg" class="mt-4">
-                <x-input-label for="parish_name" :value="__('Parish Name')" />
-                <x-text-input id="parish_name" class="block mt-1 w-full" type="text" name="parish_name" :value="old('parish_name', $user->parish_name)" />
-                <x-input-error class="mt-2" :messages="$errors->get('parish_name')" />
-            </div>
         </div>
 
         <div class="flex items-center gap-4">
