@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use App\Notifications\VerifyEmailWithCode;
+use App\Services\EmailVerificationCodeService;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -76,6 +78,21 @@ class User extends Authenticatable implements MustVerifyEmail
     public function outreachSessions()
     {
         return $this->hasMany(OutreachSession::class);
+    }
+
+    public function sendEmailVerificationNotification(): void
+    {
+        if ($this->hasVerifiedEmail()) {
+            return;
+        }
+
+        $service = app(EmailVerificationCodeService::class);
+        $payload = $service->createForUser($this);
+
+        $this->notify(new VerifyEmailWithCode(
+            code: $payload['code'],
+            expiresInMinutes: $service->expiresInMinutes,
+        ));
     }
 
     public function hasRole($roleName)
