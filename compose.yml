@@ -1,14 +1,9 @@
-name: roip
-
-x-app-image: &app_image
-  image: roip-app:latest
-  build:
-    context: .
-    dockerfile: Dockerfile
-
 services:
   app:
-    <<: *app_image
+    image: roip-app:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "80:80"
     env_file:
@@ -27,6 +22,9 @@ services:
 
   queue:
     image: roip-app:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
     user: "33:33"
     command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=90", "--no-interaction"]
     env_file:
@@ -43,6 +41,9 @@ services:
 
   scheduler:
     image: roip-app:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
     user: "33:33"
     command: ["sh", "-lc", "while true; do php artisan schedule:run --no-interaction; sleep 60; done"]
     env_file:
@@ -79,4 +80,3 @@ services:
 volumes:
   db-data:
   app-storage:
-

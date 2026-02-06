@@ -4,7 +4,12 @@ set -eu
 cd /var/www/html
 
 # Ensure writable directories exist (volumes may be empty on first boot)
-mkdir -p storage bootstrap/cache
+mkdir -p \
+  storage/framework/cache \
+  storage/framework/sessions \
+  storage/framework/views \
+  storage/logs \
+  bootstrap/cache
 chown -R www-data:www-data storage bootstrap/cache || true
 
 # Laravel optimizations that are safe to run at container start
@@ -19,4 +24,3 @@ if [ "${RUN_SEEDS:-false}" = "true" ]; then
 fi
 
 exec "$@"
-
