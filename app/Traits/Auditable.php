@@ -5,6 +5,8 @@ namespace App\Traits;
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 trait Auditable
 {
@@ -25,6 +27,10 @@ trait Auditable
 
     protected static function logAudit($action, $model)
     {
+        if (! Schema::hasTable('audit_logs')) {
+            return;
+        }
+
         // Don't log if no authenticated user (e.g. seeder/console), unless critical
         // For strict accountability, we might want to log 'system' actions too.
         $userId = Auth::id(); 
@@ -41,15 +47,19 @@ trait Auditable
             $oldValues = $model->getAttributes();
         }
 
-        AuditLog::create([
-            'user_id' => $userId,
-            'action' => $action,
-            'auditable_type' => get_class($model),
-            'auditable_id' => $model->id,
-            'old_values' => $oldValues,
-            'new_values' => $newValues,
-            'ip_address' => Request::ip(),
-            'user_agent' => Request::userAgent(),
-        ]);
+        try {
+            AuditLog::create([
+                'user_id' => $userId,
+                'action' => $action,
+                'auditable_type' => get_class($model),
+                'auditable_id' => $model->id,
+                'old_values' => $oldValues,
+                'new_values' => $newValues,
+                'ip_address' => Request::ip(),
+                'user_agent' => Request::userAgent(),
+            ]);
+        } catch (Throwable $e) {
+            // Never break the primary write because auditing failed.
+        }
     }
 }

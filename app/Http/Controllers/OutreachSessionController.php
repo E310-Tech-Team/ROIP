@@ -108,7 +108,7 @@ class OutreachSessionController extends Controller
         $sessions = $query->latest()->paginate(20)->withQueryString();
 
         // Get filter options for dropdowns
-        $initiatives = Initiative::where('is_active', true)->orderBy('name')->get();
+        $initiatives = Initiative::where('status', 'active')->orderBy('name')->get();
         $states = \App\Models\State::orderBy('name')->get();
         $locations = $request->filled('state_id') 
             ? \App\Models\Location::where('state_id', $request->state_id)->orderBy('name')->get()

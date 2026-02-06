@@ -20,6 +20,11 @@ class Initiative extends Model
         'custom_fields' => 'array',
     ];
 
+    public function getIsActiveAttribute(): bool
+    {
+        return ($this->status ?? 'active') === 'active';
+    }
+
     public function outreachSessions()
     {
         return $this->hasMany(OutreachSession::class);
