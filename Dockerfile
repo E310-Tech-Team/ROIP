@@ -12,7 +12,7 @@ COPY public ./public
 RUN npm run build
 
 
-FROM php:8.2-fpm-bookworm AS app
+FROM php:8.4-fpm-bookworm AS app
 
 ARG DEBIAN_FRONTEND=noninteractive
 
