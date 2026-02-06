@@ -41,10 +41,22 @@ class RegisteredUserController extends Controller
     {
         $accountType = $request->input('account_type');
 
+        $countryCodeDigits = preg_replace('/\D+/', '', (string) $request->input('phone_country_code'));
+        $nationalNumberDigits = preg_replace('/\D+/', '', (string) $request->input('phone_national'));
+        $fullPhoneNumber = $countryCodeDigits !== '' && $nationalNumberDigits !== ''
+            ? '+'.$countryCodeDigits.$nationalNumberDigits
+            : '+'.preg_replace('/\D+/', '', (string) $request->input('phone'));
+
+        $request->merge([
+            'phone' => $fullPhoneNumber,
+        ]);
+
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone_country_code' => ['required', 'string', 'max:6'],
+            'phone_national' => ['required', 'string', 'max:25'],
+            'phone' => ['required', 'string', 'max:20', 'regex:/^\\+\\d{7,19}$/'],
             'state_of_residence' => ['required', 'string', 'max:255'],
             'address' => ['required', 'string'],
             'is_rccg_member' => ['required', 'boolean'],

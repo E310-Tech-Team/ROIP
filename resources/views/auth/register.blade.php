@@ -6,16 +6,25 @@
                 accountType: @js(old("account_type", "")),
                 rccgRegionId: @js(old("rccg_region_id", "")),
                 rccgProvinceId: @js(old("rccg_province_id", "")),
+                phoneCountryCode: @js(old("phone_country_code", "+234")),
+                phoneNational: @js(old("phone_national", "")),
                 rccgProvinces: @js($rccgProvinces ?? []),
                 get filteredRccgProvinces() {
                     const rid = String(this.rccgRegionId || "");
                     return this.rccgProvinces.filter(p => String(p.rccg_region_id) === rid);
+                },
+                get fullPhone() {
+                    const countryDigits = String(this.phoneCountryCode || "").replace(/[^\d]/g, "");
+                    const nationalDigits = String(this.phoneNational || "").replace(/[^\d]/g, "");
+                    if (!countryDigits || !nationalDigits) return "";
+                    return `+${countryDigits}${nationalDigits}`;
                 }
             }));
         });
     </script>
     <form method="POST" action="{{ route('register') }}" x-data="registrationForm">
         @csrf
+        <input type="hidden" name="phone" :value="fullPhone" />
 
         <!-- Account Name (individual) / Contact Person Name (group/church) -->
         <div>
@@ -87,8 +96,37 @@
                 </div>
 
                 <div>
-                    <x-input-label for="phone" :value="__('Phone Number')" />
-                    <x-text-input id="phone" class="block mt-1 w-full" type="tel" name="phone" :value="old('phone')" required />
+                    <x-input-label for="phone_national" :value="__('Phone Number')" />
+                    <div class="mt-1 flex gap-2">
+                        <div class="w-28">
+                            <x-text-input
+                                id="phone_country_code"
+                                class="block w-full"
+                                type="text"
+                                name="phone_country_code"
+                                x-model="phoneCountryCode"
+                                placeholder="+234"
+                                inputmode="tel"
+                                autocomplete="tel-country-code"
+                                required
+                            />
+                        </div>
+                        <div class="flex-1">
+                            <x-text-input
+                                id="phone_national"
+                                class="block w-full"
+                                type="tel"
+                                name="phone_national"
+                                x-model="phoneNational"
+                                placeholder="8012345678"
+                                inputmode="tel"
+                                autocomplete="tel-national"
+                                required
+                            />
+                        </div>
+                    </div>
+                    <x-input-error :messages="$errors->get('phone_country_code')" class="mt-2" />
+                    <x-input-error :messages="$errors->get('phone_national')" class="mt-2" />
                     <x-input-error :messages="$errors->get('phone')" class="mt-2" />
                 </div>
 
@@ -149,7 +187,36 @@
 
                 <div>
                     <label for="phone" class="block font-medium text-sm text-gray-700" x-text="accountType === 'church' ? 'Church Contact Phone' : 'Group Contact Phone'"></label>
-                    <x-text-input id="phone" class="block mt-1 w-full" type="tel" name="phone" :value="old('phone')" required />
+                    <div class="mt-1 flex gap-2">
+                        <div class="w-28">
+                            <x-text-input
+                                id="phone_country_code"
+                                class="block w-full"
+                                type="text"
+                                name="phone_country_code"
+                                x-model="phoneCountryCode"
+                                placeholder="+234"
+                                inputmode="tel"
+                                autocomplete="tel-country-code"
+                                required
+                            />
+                        </div>
+                        <div class="flex-1">
+                            <x-text-input
+                                id="phone_national"
+                                class="block w-full"
+                                type="tel"
+                                name="phone_national"
+                                x-model="phoneNational"
+                                placeholder="8012345678"
+                                inputmode="tel"
+                                autocomplete="tel-national"
+                                required
+                            />
+                        </div>
+                    </div>
+                    <x-input-error :messages="$errors->get('phone_country_code')" class="mt-2" />
+                    <x-input-error :messages="$errors->get('phone_national')" class="mt-2" />
                     <x-input-error :messages="$errors->get('phone')" class="mt-2" />
                 </div>
 
