@@ -3,6 +3,7 @@
 .env
 .env.backup
 .env.production
+.env.production.example
 .phpactor.json
 .phpunit.result.cache
 /.fleet
@@ -22,3 +23,15 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Laravel specific
+/storage/app/backups/*
+!/storage/app/backups/.gitignore
+/storage/framework/cache/data/*
+/storage/framework/views/*.php
+/storage/framework/sessions/*
+/storage/debugbar/
+
+# Database
+/database/*.sqlite
+/database/*.sqlite-journal
