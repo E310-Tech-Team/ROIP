@@ -28,7 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/analytics', [\App\Http\Controllers\AnalyticsController::class, 'index'])->name('analytics.index');
 
     Route::resource('users', UserController::class);
-    Route::post('/impersonation/{user}', [\App\Http\Controllers\ImpersonationController::class, 'start'])->name('impersonation.start');
+    Route::post('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'start'])->name('impersonation.start');
     Route::delete('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'stop'])->name('impersonation.stop');
 
     Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');

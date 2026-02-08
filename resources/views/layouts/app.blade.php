@@ -45,13 +45,14 @@
             <!-- Top Navigation -->
             <x-top-nav />
 
-            @if(session('impersonator_id'))
+            @if(session('view_as_role'))
                 <div class="bg-amber-100 border-b border-amber-300 px-4 py-3">
                     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-sm">
                         <div class="text-amber-900">
                             You are currently viewing as
-                            <span class="font-semibold">{{ Auth::user()->name }}</span>
-                            ({{ Auth::user()->role->label ?? 'User' }}).
+                            <span class="font-semibold">
+                                {{ \App\Models\Role::where('name', session('view_as_role'))->value('label') ?? str_replace('_', ' ', (string) session('view_as_role')) }}
+                            </span>.
                         </div>
                         <form method="POST" action="{{ route('impersonation.stop') }}">
                             @csrf

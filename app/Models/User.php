@@ -6,6 +6,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\HasApiTokens;
 use App\Notifications\VerifyEmailWithCode;
 use App\Services\EmailVerificationCodeService;
@@ -95,9 +96,32 @@ class User extends Authenticatable implements MustVerifyEmail
         ));
     }
 
+    public function hasActualRole($roleName): bool
+    {
+        return (bool) ($this->role && $this->role->name === $roleName);
+    }
+
     public function hasRole($roleName)
     {
-        return $this->role && $this->role->name === $roleName;
+        if (!$this->role) {
+            return false;
+        }
+
+        $actualRoleName = $this->role->name;
+
+        if (
+            $actualRoleName === Role::SUPER_ADMIN
+            && Auth::check()
+            && Auth::id() === $this->id
+            && app()->bound('session')
+        ) {
+            $viewAsRole = session('view_as_role');
+            if (is_string($viewAsRole) && $viewAsRole !== '') {
+                return $viewAsRole === $roleName;
+            }
+        }
+
+        return $actualRoleName === $roleName;
     }
 
     public function partner()
