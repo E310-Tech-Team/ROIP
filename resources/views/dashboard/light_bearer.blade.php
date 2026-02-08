@@ -11,7 +11,7 @@
             <!-- Top Action -->
             <div class="bg-brand-primary rounded-lg shadow-lg p-6 text-center sm:text-left sm:flex sm:justify-between sm:items-center">
                 <div class="mb-4 sm:mb-0">
-                    <h3 class="text-2xl font-bold text-white">Ready to win souls?</h3>
+                    <h3 class="text-2xl font-bold text-white">Report Your Outreach Impact</h3>
                     <p class="text-brand-secondary">Log your latest outreach session now.</p>
                 </div>
                 <a href="{{ route('outreach.start') }}" class="inline-block px-8 py-4 bg-white text-brand-primary font-bold rounded-lg shadow hover:bg-brand-off-white transition transform hover:-translate-y-1">
