@@ -1,157 +1,97 @@
-const CACHE_NAME = 'lb-hub-v1';
+const CACHE_VERSION = 'lb-hub-v2';
+const STATIC_CACHE = `${CACHE_VERSION}-static`;
+const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const OFFLINE_URL = '/offline.html';
 
-// Assets to cache on install
+// Pre-cache only truly static shell assets.
 const PRECACHE_ASSETS = [
-    '/',
-    '/dashboard',
-    '/offline.html',
-    '/css/app.css',
-    '/js/app.js',
+    OFFLINE_URL,
     '/images/logo.png',
+    '/images/icon-192x192.png',
 ];
 
-// Install event - cache assets
 self.addEventListener('install', (event) => {
-    console.log('[Service Worker] Installing...');
-
     event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => {
-                console.log('[Service Worker] Caching app shell');
-                return cache.addAll(PRECACHE_ASSETS.map(url => new Request(url, { cache: 'reload' })));
-            })
-            .catch((error) => {
-                console.error('[Service Worker] Cache failed:', error);
-            })
+        caches.open(STATIC_CACHE).then((cache) =>
+            cache.addAll(PRECACHE_ASSETS.map((url) => new Request(url, { cache: 'reload' })))
+        )
     );
 
     self.skipWaiting();
 });
 
-// Activate event - clean up old caches
 self.addEventListener('activate', (event) => {
-    console.log('[Service Worker] Activating...');
-
     event.waitUntil(
-        caches.keys().then((cacheNames) => {
-            return Promise.all(
+        caches.keys().then((cacheNames) =>
+            Promise.all(
                 cacheNames.map((cacheName) => {
-                    if (cacheName !== CACHE_NAME) {
-                        console.log('[Service Worker] Deleting old cache:', cacheName);
+                    if (![STATIC_CACHE, DYNAMIC_CACHE].includes(cacheName)) {
                         return caches.delete(cacheName);
                     }
+                    return Promise.resolve();
                 })
-            );
-        })
+            )
+        )
     );
 
     self.clients.claim();
 });
 
-// Fetch event - serve from cache, fallback to network
+const isStaticAsset = (requestUrl) => {
+    const { pathname } = new URL(requestUrl);
+
+    if (pathname.startsWith('/build/')) {
+        return true;
+    }
+
+    return /\.(?:css|js|png|jpg|jpeg|gif|svg|ico|webp|ttf|otf|woff|woff2)$/.test(pathname);
+};
+
 self.addEventListener('fetch', (event) => {
-    // Skip cross-origin requests
-    if (!event.request.url.startsWith(self.location.origin)) {
+    const { request } = event;
+
+    if (!request.url.startsWith(self.location.origin) || request.method !== 'GET') {
         return;
     }
 
-    // Skip non-GET requests
-    if (event.request.method !== 'GET') {
-        return;
-    }
+    // Always prefer fresh HTML so users see new deployments quickly.
+    const isDocumentRequest =
+        request.mode === 'navigate' ||
+        (request.headers.get('accept') || '').includes('text/html');
 
-    event.respondWith(
-        caches.match(event.request)
-            .then((cachedResponse) => {
-                if (cachedResponse) {
-                    // Return cached version
-                    return cachedResponse;
-                }
-
-                // Clone the request
-                return fetch(event.request.clone())
-                    .then((response) => {
-                        // Check if valid response
-                        if (!response || response.status !== 200 || response.type !== 'basic') {
-                            return response;
-                        }
-
-                        // Clone the response
-                        const responseToCache = response.clone();
-
-                        // Cache the new response
-                        caches.open(CACHE_NAME)
-                            .then((cache) => {
-                                cache.put(event.request, responseToCache);
-                            });
-
-                        return response;
-                    })
-                    .catch(() => {
-                        // If both cache and network fail, show offline page
-                        return caches.match(OFFLINE_URL);
-                    });
-            })
-    );
-});
-
-// Background sync for offline form submissions (future enhancement)
-self.addEventListener('sync', (event) => {
-    console.log('[Service Worker] Background sync:', event.tag);
-
-    if (event.tag === 'sync-outreach') {
-        event.waitUntil(syncOutreachData());
-    }
-});
-
-async function syncOutreachData() {
-    // Placeholder for future offline form sync
-    console.log('[Service Worker] Syncing outreach data...');
-    // Will implement when needed
-}
-
-// Push notification handler (future enhancement)
-self.addEventListener('push', (event) => {
-    console.log('[Service Worker] Push received:', event);
-
-    const options = {
-        body: event.data ? event.data.text() : 'New update available!',
-        icon: '/images/icon-192x192.png',
-        badge: '/images/icon-72x72.png',
-        vibrate: [200, 100, 200],
-        data: {
-            dateOfArrival: Date.now(),
-            primaryKey: 1
-        },
-        actions: [
-            {
-                action: 'explore',
-                title: 'View',
-                icon: '/images/checkmark.png'
-            },
-            {
-                action: 'close',
-                title: 'Close',
-                icon: '/images/xmark.png'
-            }
-        ]
-    };
-
-    event.waitUntil(
-        self.registration.showNotification('Light Bearers Hub', options)
-    );
-});
-
-// Notification click handler
-self.addEventListener('notificationclick', (event) => {
-    console.log('[Service Worker] Notification click:', event.action);
-
-    event.notification.close();
-
-    if (event.action === 'explore') {
-        event.waitUntil(
-            clients.openWindow('/dashboard')
+    if (isDocumentRequest) {
+        event.respondWith(
+            fetch(request)
+                .then((response) => response)
+                .catch(() => caches.match(OFFLINE_URL))
         );
+        return;
     }
+
+    // Static assets: stale-while-revalidate for speed.
+    if (isStaticAsset(request.url)) {
+        event.respondWith(
+            caches.match(request).then((cachedResponse) => {
+                const networkFetch = fetch(request)
+                    .then((networkResponse) => {
+                        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                            const responseToCache = networkResponse.clone();
+                            caches.open(DYNAMIC_CACHE).then((cache) => cache.put(request, responseToCache));
+                        }
+                        return networkResponse;
+                    })
+                    .catch(() => cachedResponse);
+
+                return cachedResponse || networkFetch;
+            })
+        );
+        return;
+    }
+
+    // Everything else: network first, fallback to cache.
+    event.respondWith(
+        fetch(request)
+            .then((response) => response)
+            .catch(() => caches.match(request))
+    );
 });

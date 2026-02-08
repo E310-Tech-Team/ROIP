@@ -75,7 +75,7 @@
 
                         <!-- Core Stats -->
                         <div class="mb-6 border-b pb-6">
-                            <h3 class="text-lg font-medium text-gray-900 mb-4">Impact Stats</h3>
+                            <h3 class="text-lg font-medium text-gray-900 mb-4">Impact Details</h3>
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
                                     <x-input-label for="attendance" :value="__('Total Attendance')" />
