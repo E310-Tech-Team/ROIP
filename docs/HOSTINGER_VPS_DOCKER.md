@@ -113,6 +113,12 @@ docker compose up -d --build
 docker compose exec app php artisan optimize:clear
 docker compose exec app php artisan optimize
 
+git pull --ff-only
+docker compose up -d --build
+docker compose exec app php artisan migrate --force
+docker compose exec app php artisan optimize:clear
+docker compose exec app php artisan optimize
+
 ## 8) HTTPS (recommended)
 
 The simplest next step is to add a TLS-terminating reverse proxy (commonly Caddy) in front of the `app` container and expose `80/443`.

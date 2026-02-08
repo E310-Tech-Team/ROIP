@@ -21,6 +21,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/outreach/start', [OutreachSessionController::class, 'selectInitiative'])->name('outreach.start');
     Route::get('/outreach/create/{initiative}', [OutreachSessionController::class, 'create'])->name('outreach.create');
     Route::post('/outreach/store/{initiative}', [OutreachSessionController::class, 'store'])->name('outreach.store');
+    Route::post('/outreach/offline-sync', [OutreachSessionController::class, 'syncOffline'])->name('outreach.sync-offline');
     Route::get('/outreach/history', [OutreachSessionController::class, 'index'])->name('outreach.index');
     Route::get('/outreach/{outreach}', [OutreachSessionController::class, 'show'])->name('outreach.show');
 

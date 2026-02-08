@@ -9,7 +9,14 @@
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-6 text-gray-900">
-                    <form action="{{ route('outreach.store', $initiative) }}" method="POST" enctype="multipart/form-data" x-data="{ 
+                    <form
+                        action="{{ route('outreach.store', $initiative) }}"
+                        method="POST"
+                        enctype="multipart/form-data"
+                        data-offline-outreach="true"
+                        data-offline-sync-url="{{ route('outreach.sync-offline') }}"
+                        data-initiative-id="{{ $initiative->id }}"
+                        x-data="{ 
                         selectedLocation: '{{ old('location_id') }}',
                         isNewLocation: {{ old('new_location_name') ? 'true' : 'false' }},
                     }">
@@ -153,6 +160,8 @@
                             <x-input-label for="notes" :value="__('Additional Notes / Testimony')" />
                             <textarea id="notes" name="notes" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm h-24"></textarea>
                         </div>
+
+                        <div id="offline-sync-status" class="mb-4 hidden rounded-md border px-4 py-3 text-sm"></div>
 
                         <div class="flex items-center justify-end mt-4">
                             <x-primary-button class="ml-4 bg-primary-500 hover:bg-primary-600 w-full md:w-auto justify-center">

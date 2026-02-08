@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Initiative;
 use App\Models\Location;
 use App\Models\OutreachSession;
+use App\Models\User;
 use App\Notifications\OutreachSubmissionReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -228,6 +229,64 @@ class OutreachSessionController extends Controller
         $request->user()->notify(new OutreachSubmissionReceived($session));
 
         return redirect()->route('dashboard')->with('success', 'Outreach Report Submitted Successfully!');
+    }
+
+    public function syncOffline(Request $request)
+    {
+        $this->authorize('create', OutreachSession::class);
+
+        $validated = $request->validate([
+            'initiative_id' => 'required|exists:initiatives,id',
+            'location_id' => 'required_without:new_location_name|nullable|exists:locations,id',
+            'new_location_name' => 'required_without:location_id|nullable|string',
+            'new_location_type' => 'required_with:new_location_name|nullable|string',
+            'new_location_address' => 'nullable|string',
+            'attendance' => 'required|integer|min:0',
+            'souls_saved' => 'required|integer|min:0',
+            'rededications' => 'nullable|integer|min:0',
+            'answers' => 'nullable|array',
+            'notes' => 'nullable|string',
+        ]);
+
+        $initiative = Initiative::findOrFail($validated['initiative_id']);
+        $user = $request->user();
+
+        if (!($user instanceof User)) {
+            abort(401, 'Unauthorized.');
+        }
+
+        if (!empty($validated['new_location_name'])) {
+            $location = Location::firstOrCreate([
+                'name' => $validated['new_location_name'],
+                'state_id' => $user->state_id ?? 1,
+            ], [
+                'type' => $validated['new_location_type'] ?? 'Other',
+                'address' => $validated['new_location_address'] ?? null,
+            ]);
+            $locationId = $location->id;
+        } else {
+            $locationId = (int) $validated['location_id'];
+        }
+
+        $session = OutreachSession::create([
+            'initiative_id' => $initiative->id,
+            'location_id' => $locationId,
+            'user_id' => $user->id,
+            'attendance' => $validated['attendance'],
+            'souls_saved' => $validated['souls_saved'],
+            'rededications' => $validated['rededications'] ?? 0,
+            'session_data' => $validated['answers'] ?? [],
+            'notes' => $validated['notes'] ?? null,
+        ]);
+
+        $session->loadMissing('initiative');
+        $user->notify(new OutreachSubmissionReceived($session));
+
+        return response()->json([
+            'status' => 'ok',
+            'message' => 'Outreach synced successfully.',
+            'session_id' => $session->id,
+        ]);
     }
 
     public function show(OutreachSession $outreach): View
