@@ -29,3 +29,14 @@ Schedule::command('backup:database --type=weekly')
     ->onFailure(function () {
         info('Weekly database backup failed');
     });
+
+Schedule::command('outreach:weekly-reminder')
+    ->weekly()
+    ->mondays()
+    ->at('08:00')
+    ->onSuccess(function () {
+        info('Weekly outreach reminder command completed successfully');
+    })
+    ->onFailure(function () {
+        info('Weekly outreach reminder command failed');
+    });

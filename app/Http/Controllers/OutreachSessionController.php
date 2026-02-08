@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Initiative;
 use App\Models\Location;
 use App\Models\OutreachSession;
+use App\Notifications\OutreachSubmissionReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -208,7 +209,7 @@ class OutreachSessionController extends Controller
             }
         }
 
-        OutreachSession::create([
+        $session = OutreachSession::create([
             'initiative_id' => $initiative->id,
             'location_id' => $locationId,
             'user_id' => Auth::id(),
@@ -218,6 +219,9 @@ class OutreachSessionController extends Controller
             'session_data' => $answers,
             'notes' => $request->notes,
         ]);
+
+        $session->loadMissing('initiative');
+        $request->user()->notify(new OutreachSubmissionReceived($session));
 
         return redirect()->route('dashboard')->with('success', 'Outreach Report Submitted Successfully!');
     }

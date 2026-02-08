@@ -7,6 +7,7 @@ use App\Models\RccgProvince;
 use App\Models\RccgRegion;
 use App\Models\User;
 use App\Models\Role;
+use App\Notifications\RegistrationSuccessful;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -112,6 +113,7 @@ class RegisteredUserController extends Controller
         ]);
 
         event(new Registered($user));
+        $user->notify(new RegistrationSuccessful());
 
         Auth::login($user);
 
