@@ -25,7 +25,7 @@ class AnalyticsController extends Controller
 
         if (
             !$user ||
-            !($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::STATE_COORDINATOR) || $user->hasRole(Role::INITIATIVE_ADMIN))
+            !($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::STATE_COORDINATOR) || $user->hasRole(Role::INITIATIVE_ADMIN) || $user->hasRole(Role::PARTNER_ADMIN))
         ) {
             abort(403, 'Unauthorized access to analytics.');
         }
@@ -81,7 +81,7 @@ class AnalyticsController extends Controller
 
         // Filter option lists (role-safe)
         $availableInitiatives = $this->availableInitiatives($user);
-        $availableStates = ($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::INITIATIVE_ADMIN))
+        $availableStates = ($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::INITIATIVE_ADMIN) || $user->hasRole(Role::PARTNER_ADMIN))
             ? State::orderBy('name')->get()
             : collect();
 
@@ -89,7 +89,7 @@ class AnalyticsController extends Controller
         $stateForLocations = null;
         if ($user->hasRole(Role::STATE_COORDINATOR)) {
             $stateForLocations = $user->state_id;
-        } elseif (($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::INITIATIVE_ADMIN)) && !empty($filters['state_id'])) {
+        } elseif (($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::INITIATIVE_ADMIN) || $user->hasRole(Role::PARTNER_ADMIN)) && !empty($filters['state_id'])) {
             $stateForLocations = $filters['state_id'];
         }
         $availableLocations = $stateForLocations ? Location::where('state_id', $stateForLocations)->orderBy('name')->get() : collect();

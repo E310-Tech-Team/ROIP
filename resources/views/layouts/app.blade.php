@@ -47,21 +47,24 @@
 
             @if(session('view_as_role'))
                 <div class="bg-amber-100 border-b border-amber-300 px-4 py-3">
-                    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-sm">
+                    <div class="max-w-7xl mx-auto text-sm">
                         <div class="text-amber-900">
                             You are currently viewing as
                             <span class="font-semibold">
                                 {{ \App\Models\Role::where('name', session('view_as_role'))->value('label') ?? str_replace('_', ' ', (string) session('view_as_role')) }}
                             </span>.
                         </div>
-                        <form method="POST" action="{{ route('impersonation.stop') }}">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="inline-flex items-center rounded-md bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 transition">
-                                Return to My Account
-                            </button>
-                        </form>
                     </div>
+                </div>
+
+                <div class="fixed bottom-4 right-4 z-50">
+                    <form method="POST" action="{{ route('impersonation.stop') }}">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="inline-flex items-center rounded-md bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-amber-700 transition">
+                            Return to My Account
+                        </button>
+                    </form>
                 </div>
             @endif
 

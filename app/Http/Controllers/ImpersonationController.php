@@ -65,7 +65,7 @@ class ImpersonationController extends Controller
             Role::LIGHT_BEARER,
             Role::STATE_COORDINATOR,
             Role::INITIATIVE_ADMIN,
-            Role::NGO_ADMIN,
+            Role::PARTNER_ADMIN,
         ];
     }
 }

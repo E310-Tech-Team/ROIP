@@ -21,7 +21,7 @@ class StatsController extends Controller
             return response()->json($this->getLightBearerStats($user));
         } elseif ($user->hasRole(Role::STATE_COORDINATOR)) {
             return response()->json($this->getStateCoordinatorStats($user));
-        } elseif ($user->hasRole(Role::SUPER_ADMIN)) {
+        } elseif ($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::PARTNER_ADMIN)) {
             return response()->json($this->getSuperAdminStats());
         }
         

@@ -14,8 +14,7 @@ class UserPolicy
     public function viewAny(User $user): bool
     {
         return $user->hasRole(Role::SUPER_ADMIN) ||
-               $user->hasRole(Role::STATE_COORDINATOR) ||
-               $user->hasRole(Role::NGO_ADMIN);
+               $user->hasRole(Role::STATE_COORDINATOR);
     }
 
     /**
@@ -37,11 +36,6 @@ class UserPolicy
             return $model->state_id === $user->state_id && $model->hasRole(Role::LIGHT_BEARER);
         }
 
-        if ($user->hasRole(Role::NGO_ADMIN)) {
-            // Can see users in their partner org
-            return $model->partner_id === $user->partner_id;
-        }
-
         return false;
     }
 
@@ -51,8 +45,7 @@ class UserPolicy
     public function create(User $user): bool
     {
         return $user->hasRole(Role::SUPER_ADMIN) ||
-               $user->hasRole(Role::STATE_COORDINATOR) ||
-               $user->hasRole(Role::NGO_ADMIN);
+               $user->hasRole(Role::STATE_COORDINATOR);
     }
 
     /**
@@ -70,10 +63,6 @@ class UserPolicy
 
         if ($user->hasRole(Role::STATE_COORDINATOR)) {
             return $model->state_id === $user->state_id && $model->hasRole(Role::LIGHT_BEARER);
-        }
-
-        if ($user->hasRole(Role::NGO_ADMIN)) {
-            return $model->partner_id === $user->partner_id;
         }
 
         return false;

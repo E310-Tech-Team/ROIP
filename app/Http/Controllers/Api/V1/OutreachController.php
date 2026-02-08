@@ -28,7 +28,7 @@ class OutreachController extends Controller
             $query->whereHas('location', function ($q) use ($user) {
                 $q->where('state_id', $user->state_id);
             });
-        } elseif ($user->hasRole(Role::NGO_ADMIN)) {
+        } elseif ($user->hasRole(Role::PARTNER_ADMIN)) {
             $query->whereHas('user', function ($q) use ($user) {
                 $q->where('partner_id', $user->partner_id);
             });

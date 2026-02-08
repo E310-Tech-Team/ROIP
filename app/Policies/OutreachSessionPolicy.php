@@ -42,7 +42,7 @@ class OutreachSessionPolicy
             return $outreachSession->initiative->assignedUsers->contains($user->id);
         }
 
-        if ($user->hasRole(Role::NGO_ADMIN)) {
+        if ($user->hasRole(Role::PARTNER_ADMIN)) {
             // Check if the user who created the session belongs to the same partner
             return $outreachSession->user->partner_id === $user->partner_id;
         }

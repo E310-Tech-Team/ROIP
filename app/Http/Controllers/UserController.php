@@ -24,7 +24,7 @@ class UserController extends Controller
                   ->whereHas('role', function ($q) {
                       $q->where('name', Role::LIGHT_BEARER);
                   });
-        } elseif ($currentUser->hasRole(Role::NGO_ADMIN)) {
+        } elseif ($currentUser->hasRole(Role::PARTNER_ADMIN)) {
             $query->where('partner_id', $currentUser->partner_id);
         }
 
@@ -64,7 +64,7 @@ class UserController extends Controller
             $validated['state_id'] = $currentUser->state_id;
             // Force role to Light Bearer if they try to create something else? 
             // Simplified: Trust the UI or add validation rule
-        } elseif ($currentUser->hasRole(Role::NGO_ADMIN)) {
+        } elseif ($currentUser->hasRole(Role::PARTNER_ADMIN)) {
             $validated['partner_id'] = $currentUser->partner_id;
         }
 
@@ -114,7 +114,7 @@ class UserController extends Controller
         // Enforce state/partner scope on update
         if ($currentUser->hasRole(Role::STATE_COORDINATOR)) {
             $validated['state_id'] = $currentUser->state_id;
-        } elseif ($currentUser->hasRole(Role::NGO_ADMIN)) {
+        } elseif ($currentUser->hasRole(Role::PARTNER_ADMIN)) {
             $validated['partner_id'] = $currentUser->partner_id;
         }
 

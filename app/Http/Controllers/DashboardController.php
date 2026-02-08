@@ -18,12 +18,12 @@ class DashboardController extends Controller
 
         if ($user->hasRole(Role::SUPER_ADMIN)) {
             return $this->superAdminDashboard();
+        } elseif ($user->hasRole(Role::PARTNER_ADMIN)) {
+            return $this->superAdminDashboard();
         } elseif ($user->hasRole(Role::STATE_COORDINATOR)) {
             return $this->stateCoordinatorDashboard($user);
         } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
             return $this->initiativeAdminDashboard($user);
-        } elseif ($user->hasRole(Role::NGO_ADMIN)) {
-            return $this->ngoAdminDashboard($user);
         } else {
             return $this->lightBearerDashboard($user);
         }

@@ -257,10 +257,6 @@ class ReportController extends Controller
             $query->whereIn('initiative_id', $initiativeIds);
         } elseif ($user->hasRole(Role::LIGHT_BEARER)) {
             $query->where('user_id', $user->id);
-        } elseif ($user->hasRole(Role::NGO_ADMIN)) {
-            $query->whereHas('user', function ($q) use ($user) {
-                $q->where('partner_id', $user->partner_id);
-            });
         }
 
         // 2. Date Filtering

@@ -65,7 +65,7 @@
                                         <option value="{{ \App\Models\Role::LIGHT_BEARER }}" @selected(session('view_as_role') === \App\Models\Role::LIGHT_BEARER)>Light Bearer</option>
                                         <option value="{{ \App\Models\Role::STATE_COORDINATOR }}" @selected(session('view_as_role') === \App\Models\Role::STATE_COORDINATOR)>State Coordinator</option>
                                         <option value="{{ \App\Models\Role::INITIATIVE_ADMIN }}" @selected(session('view_as_role') === \App\Models\Role::INITIATIVE_ADMIN)>Initiative Admin</option>
-                                        <option value="{{ \App\Models\Role::NGO_ADMIN }}" @selected(session('view_as_role') === \App\Models\Role::NGO_ADMIN)>NGO/Partner Admin</option>
+                                        <option value="{{ \App\Models\Role::PARTNER_ADMIN }}" @selected(session('view_as_role') === \App\Models\Role::PARTNER_ADMIN)>Partner Admin</option>
                                     </select>
                                     <button type="submit" class="w-full inline-flex justify-center rounded-md bg-brand-primary px-3 py-2 text-xs font-semibold text-white hover:bg-brand-dark-green transition">
                                         Apply View
