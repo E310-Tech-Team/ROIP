@@ -74,7 +74,7 @@ class RegisteredUserController extends Controller
             ],
             'account_type' => ['required', 'string', Rule::in(['individual', 'group', 'church'])],
             'denomination' => [
-                Rule::requiredIf(fn () => $accountType === 'individual'),
+                Rule::requiredIf(fn () => $accountType === 'individual' && (string) $request->input('is_rccg_member') !== '1'),
                 'nullable',
                 'string',
                 'max:255',
@@ -102,7 +102,7 @@ class RegisteredUserController extends Controller
             'rccg_region_id' => $request->rccg_region_id,
             'rccg_province_id' => $request->rccg_province_id,
             'account_type' => $request->account_type,
-            'denomination' => $request->denomination,
+            'denomination' => (string) $request->input('is_rccg_member') === '1' ? null : $request->denomination,
             'organization_name' => $request->organization_name,
             'organization_website' => $request->organization_website,
             'organization_social' => $request->organization_social,

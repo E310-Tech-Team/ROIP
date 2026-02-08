@@ -90,9 +90,11 @@
         <template x-if="accountType === 'individual'">
             <div class="mt-4 space-y-4">
                 <div>
-                    <x-input-label for="denomination" :value="__('Denomination')" />
-                    <x-text-input id="denomination" class="block mt-1 w-full" type="text" name="denomination" :value="old('denomination')" required />
-                    <x-input-error :messages="$errors->get('denomination')" class="mt-2" />
+                    <div x-show="isRccgMember !== '1'">
+                        <x-input-label for="denomination" :value="__('Denomination')" />
+                        <x-text-input id="denomination" class="block mt-1 w-full" type="text" name="denomination" :value="old('denomination')" x-bind:required="isRccgMember !== '1'" />
+                        <x-input-error :messages="$errors->get('denomination')" class="mt-2" />
+                    </div>
                 </div>
 
                 <div>

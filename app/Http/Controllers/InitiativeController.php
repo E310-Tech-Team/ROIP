@@ -4,15 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\Initiative;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class InitiativeController extends Controller
 {
-    public function index(): View
+    public function index(): Response
     {
         // $this->authorize('viewAny', Initiative::class); // Optional since everyone can view
         $initiatives = Initiative::withCount('outreachSessions')->latest()->get();
-        return view('initiatives.index', compact('initiatives'));
+
+        return response()
+            ->view('initiatives.index', compact('initiatives'))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Pragma', 'no-cache')
+            ->header('Expires', '0');
     }
 
     public function create(): View
@@ -43,7 +49,7 @@ class InitiativeController extends Controller
             'custom_fields' => $validated['custom_fields'] ?? [],
         ]);
 
-        return redirect()->route('initiatives.index')->with('success', 'Initiative created successfully.');
+        return redirect()->route('initiatives.index', ['refresh' => now()->timestamp])->with('success', 'Initiative created successfully.');
     }
 
     public function edit(Initiative $initiative): View
