@@ -49,6 +49,18 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                         <a href="{{ route('users.edit', $user) }}" class="text-primary-600 hover:text-primary-900">Edit</a>
+                                        @if(Auth::user()->hasRole(\App\Models\Role::SUPER_ADMIN) && !$user->hasRole(\App\Models\Role::SUPER_ADMIN) && Auth::id() !== $user->id)
+                                            <form method="POST" action="{{ route('impersonation.start', $user) }}" class="inline-block ml-3">
+                                                @csrf
+                                                <button
+                                                    type="submit"
+                                                    class="text-orange-600 hover:text-orange-800"
+                                                    onclick="return confirm('View as {{ $user->name }}?')"
+                                                >
+                                                    View As
+                                                </button>
+                                            </form>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
