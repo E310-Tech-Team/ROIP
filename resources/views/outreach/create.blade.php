@@ -10,7 +10,8 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-6 text-gray-900">
                     <form action="{{ route('outreach.store', $initiative) }}" method="POST" enctype="multipart/form-data" x-data="{ 
-                        isNewLocation: false,
+                        selectedLocation: '{{ old('location_id') }}',
+                        isNewLocation: {{ old('new_location_name') ? 'true' : 'false' }},
                     }">
                         @csrf
 
@@ -29,15 +30,21 @@
                         <div class="mb-6 border-b pb-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Location Details</h3>
                             
-                            <div class="mb-4" x-show="!isNewLocation">
+                            <div class="mb-4">
                                 <x-input-label for="location_id" :value="__('Select Location')" />
-                                <select name="location_id" id="location_id" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm">
+                                <select
+                                    name="location_id"
+                                    id="location_id"
+                                    x-model="selectedLocation"
+                                    @change="isNewLocation = selectedLocation === '__new__'"
+                                    class="block mt-1 w-full border-gray-300 rounded-md shadow-sm"
+                                >
                                     <option value="">-- Choose Location --</option>
+                                    <option value="__new__">-- Add New Location --</option>
                                     @foreach($locations as $location)
                                         <option value="{{ $location->id }}">{{ $location->name }} ({{ $location->type }})</option>
                                     @endforeach
                                 </select>
-                                <button type="button" @click="isNewLocation = true" class="text-sm text-brand-600 mt-2 hover:underline">Or add a new location</button>
                             </div>
 
                             <div x-show="isNewLocation" style="display: none;">
@@ -62,7 +69,7 @@
                                         <x-text-input id="new_location_address" class="block mt-1 w-full" type="text" name="new_location_address" />
                                     </div>
                                 </div>
-                                <button type="button" @click="isNewLocation = false" class="text-sm text-gray-600 mt-2 hover:underline">Cancel and select existing</button>
+                                <button type="button" @click="isNewLocation = false; selectedLocation = ''" class="text-sm text-gray-600 mt-2 hover:underline">Cancel and select existing</button>
                             </div>
                         </div>
 

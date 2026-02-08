@@ -166,6 +166,10 @@ class OutreachSessionController extends Controller
         \Illuminate\Support\Facades\Log::info('Outreach Store Request:', $request->all());
         $this->authorize('create', OutreachSession::class);
 
+        if ($request->input('location_id') === '__new__') {
+            $request->merge(['location_id' => null]);
+        }
+
         $validated = $request->validate([
             'location_id' => 'required_without:new_location_name|nullable|exists:locations,id',
             'new_location_name' => 'required_without:location_id|nullable|string',
