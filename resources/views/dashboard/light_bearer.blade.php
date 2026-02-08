@@ -15,7 +15,7 @@
                     <p class="text-brand-secondary">Log your latest outreach session now.</p>
                 </div>
                 <a href="{{ route('outreach.start') }}" class="inline-block px-8 py-4 bg-white text-brand-primary font-bold rounded-lg shadow hover:bg-brand-off-white transition transform hover:-translate-y-1">
-                    Start New Outreach
+                    Report Outreach
                 </a>
             </div>
 

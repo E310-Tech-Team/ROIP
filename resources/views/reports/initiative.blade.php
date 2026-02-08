@@ -23,6 +23,59 @@
                     <input type="date" name="end_date" value="{{ request('end_date') }}" 
                            class="form-input rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
                 </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 mb-1">User State</label>
+                    <select name="user_state_of_residence" class="form-select rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
+                        <option value="">All</option>
+                        @foreach($filterOptions['states'] as $state)
+                            <option value="{{ $state }}" @selected(request('user_state_of_residence') === $state)>{{ $state }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 mb-1">Account Type</label>
+                    <select name="account_type" class="form-select rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
+                        <option value="">All</option>
+                        @foreach($filterOptions['account_types'] as $accountType)
+                            <option value="{{ $accountType }}" @selected(request('account_type') === $accountType)>{{ ucfirst($accountType) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 mb-1">RCCG Member</label>
+                    <select name="is_rccg_member" class="form-select rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
+                        <option value="">All</option>
+                        <option value="1" @selected(request('is_rccg_member') === '1')>Yes</option>
+                        <option value="0" @selected(request('is_rccg_member') === '0')>No</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 mb-1">RCCG Region</label>
+                    <select name="rccg_region_id" class="form-select rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
+                        <option value="">All</option>
+                        @foreach($filterOptions['rccg_regions'] as $region)
+                            <option value="{{ $region->id }}" @selected((string) request('rccg_region_id') === (string) $region->id)>{{ $region->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 mb-1">RCCG Province</label>
+                    <select name="rccg_province_id" class="form-select rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
+                        <option value="">All</option>
+                        @foreach($filterOptions['rccg_provinces'] as $province)
+                            <option value="{{ $province->id }}" @selected((string) request('rccg_province_id') === (string) $province->id)>{{ $province->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 mb-1">Denomination</label>
+                    <select name="denomination" class="form-select rounded-md border-gray-300 shadow-sm text-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
+                        <option value="">All</option>
+                        @foreach($filterOptions['denominations'] as $denomination)
+                            <option value="{{ $denomination }}" @selected(request('denomination') === $denomination)>{{ $denomination }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
                 <!-- Submit Filter -->
                 <button type="submit" class="bg-brand-primary text-white px-4 py-2 rounded-md hover:bg-brand-dark-green transition shadow text-sm font-semibold">

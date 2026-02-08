@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\OutreachSession;
+use App\Models\RccgProvince;
+use App\Models\RccgRegion;
 use App\Models\Role;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +17,7 @@ class ReportController extends Controller
     {
         $user = Auth::user();
         $query = $this->buildQuery($request, $user);
+        $filterOptions = $this->buildFilterOptions($request, $user);
 
         // Summary Totals
         // Use clone to avoid modifying the base query for subsequent aggregates
@@ -54,7 +58,7 @@ class ReportController extends Controller
             ->groupBy('initiatives.id', 'initiatives.name')
             ->get();
 
-        return view('reports.index', compact('stats', 'trendData', 'initiativeStats'));
+        return view('reports.index', compact('stats', 'trendData', 'initiativeStats', 'filterOptions'));
     }
 
     public function exportPdf(Request $request)
@@ -222,7 +226,9 @@ class ReportController extends Controller
 
         $recentSessions = (clone $query)->with('location.state', 'user')->latest()->limit(50)->get();
 
-        return view('reports.initiative', compact('initiative', 'stats', 'trendData', 'stateStats', 'recentSessions'));
+        $filterOptions = $this->buildFilterOptions($request, $user, $initiative->id);
+
+        return view('reports.initiative', compact('initiative', 'stats', 'trendData', 'stateStats', 'recentSessions', 'filterOptions'));
     }
 
     private function canViewInitiative($user, $initiative)
@@ -237,7 +243,7 @@ class ReportController extends Controller
         return true; 
     }
 
-    private function buildQuery(Request $request, $user)
+    private function buildQuery(Request $request, $user, bool $applyRegistrationFilters = true)
     {
         $query = OutreachSession::query();
 
@@ -270,6 +276,121 @@ class ReportController extends Controller
             $query->where('initiative_id', $request->initiative_id);
         }
 
+        // 4. User Registration Filtering
+        if ($applyRegistrationFilters) {
+            if ($request->filled('user_state_of_residence')) {
+                $query->whereHas('user', function ($q) use ($request) {
+                    $q->where('state_of_residence', $request->string('user_state_of_residence')->toString());
+                });
+            }
+
+            if ($request->filled('account_type')) {
+                $query->whereHas('user', function ($q) use ($request) {
+                    $q->where('account_type', $request->string('account_type')->toString());
+                });
+            }
+
+            if ($request->filled('denomination')) {
+                $query->whereHas('user', function ($q) use ($request) {
+                    $q->where('denomination', $request->string('denomination')->toString());
+                });
+            }
+
+            if ($request->has('is_rccg_member') && $request->input('is_rccg_member') !== '') {
+                $isRccgMember = filter_var($request->input('is_rccg_member'), FILTER_VALIDATE_BOOLEAN);
+
+                $query->whereHas('user', function ($q) use ($isRccgMember) {
+                    $q->where('is_rccg_member', $isRccgMember);
+                });
+            }
+
+            if ($request->filled('rccg_region_id')) {
+                $query->whereHas('user', function ($q) use ($request) {
+                    $q->where('rccg_region_id', $request->integer('rccg_region_id'));
+                });
+            }
+
+            if ($request->filled('rccg_province_id')) {
+                $query->whereHas('user', function ($q) use ($request) {
+                    $q->where('rccg_province_id', $request->integer('rccg_province_id'));
+                });
+            }
+        }
+
         return $query;
+    }
+
+    private function buildFilterOptions(Request $request, $user, ?int $initiativeId = null): array
+    {
+        $baseQuery = $this->buildQuery($request, $user, false);
+
+        if ($initiativeId !== null) {
+            $baseQuery->where('initiative_id', $initiativeId);
+        }
+
+        $userIds = (clone $baseQuery)
+            ->whereNotNull('user_id')
+            ->distinct()
+            ->pluck('user_id');
+
+        $states = User::query()
+            ->whereIn('id', $userIds)
+            ->whereNotNull('state_of_residence')
+            ->where('state_of_residence', '<>', '')
+            ->select('state_of_residence')
+            ->distinct()
+            ->orderBy('state_of_residence')
+            ->pluck('state_of_residence');
+
+        $accountTypes = User::query()
+            ->whereIn('id', $userIds)
+            ->whereNotNull('account_type')
+            ->where('account_type', '<>', '')
+            ->select('account_type')
+            ->distinct()
+            ->orderBy('account_type')
+            ->pluck('account_type');
+
+        $denominations = User::query()
+            ->whereIn('id', $userIds)
+            ->whereNotNull('denomination')
+            ->where('denomination', '<>', '')
+            ->select('denomination')
+            ->distinct()
+            ->orderBy('denomination')
+            ->pluck('denomination');
+
+        $regionIds = User::query()
+            ->whereIn('id', $userIds)
+            ->whereNotNull('rccg_region_id')
+            ->pluck('rccg_region_id')
+            ->unique();
+
+        $provinceIds = User::query()
+            ->whereIn('id', $userIds)
+            ->whereNotNull('rccg_province_id')
+            ->pluck('rccg_province_id')
+            ->unique();
+
+        $regions = RccgRegion::query()
+            ->whereIn('id', $regionIds)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $selectedRegionId = $request->filled('rccg_region_id') ? $request->integer('rccg_region_id') : null;
+
+        $provinces = RccgProvince::query()
+            ->when($selectedRegionId, fn ($q) => $q->where('rccg_region_id', $selectedRegionId))
+            ->whereIn('id', $provinceIds)
+            ->orderBy('name')
+            ->get(['id', 'name', 'rccg_region_id']);
+
+        return [
+            'states' => $states,
+            'account_types' => $accountTypes,
+            'denominations' => $denominations,
+            'rccg_regions' => $regions,
+            'rccg_provinces' => $provinces,
+        ];
     }
 }

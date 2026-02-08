@@ -98,6 +98,13 @@
                             <br><span style="color:#666;">{{ $session->user->email ?? '' }}</span>
                             <br><span style="color:#666;">{{ $session->user->phone ?? '' }}</span>
                             <br><span style="color:#999;">Type: {{ $session->user->account_type ?? '' }}</span>
+                            <br><span style="color:#999;">State: {{ $session->user->state_of_residence ?? '' }}</span>
+                            @if(!empty($session->user->denomination))
+                                <br><span style="color:#999;">Denomination: {{ $session->user->denomination }}</span>
+                            @endif
+                            @if(!empty($session->user->organization_name))
+                                <br><span style="color:#999;">Org: {{ $session->user->organization_name }}</span>
+                            @endif
 	                            <br><span style="color:#999;">
 	                                RCCG: {{ ($session->user->is_rccg_member ?? false) ? 'Yes' : 'No' }}
 	                                @if($session->user->is_rccg_member)

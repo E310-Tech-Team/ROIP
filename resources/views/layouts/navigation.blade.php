@@ -54,12 +54,12 @@
                         </x-dropdown>
                     </div>
 
-                    {{-- Record Outreach & History - Available to All Users --}}
+                    {{-- Report Outreach & History - Available to All Users --}}
                     <x-nav-link :href="route('outreach.start')" :active="request()->routeIs('outreach.start')" class="text-white hover:text-gold border-transparent hover:border-gold">
                         <svg class="w-4 h-4 mr-1.5 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                         </svg>
-                        {{ __('Record Outreach') }}
+                        {{ __('Report Outreach') }}
                     </x-nav-link>
                     <x-nav-link :href="route('outreach.index')" :active="request()->routeIs('outreach.index')" class="text-white hover:text-gold border-transparent hover:border-gold">
                         <svg class="w-4 h-4 mr-1.5 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -200,12 +200,12 @@
                     </x-responsive-nav-link>
                 @endforeach
             </div>
-            {{-- Mobile: Record Outreach & History - Available to All Users --}}
+            {{-- Mobile: Report Outreach & History - Available to All Users --}}
             <x-responsive-nav-link :href="route('outreach.start')" :active="request()->routeIs('outreach.start')">
                 <svg class="w-5 h-5 mr-3 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
-                {{ __('Record Outreach') }}
+                {{ __('Report Outreach') }}
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('outreach.index')" :active="request()->routeIs('outreach.index')">
                 <svg class="w-5 h-5 mr-3 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -40,12 +40,12 @@
             </x-sidebar-link>
         @endif
 
-        <!-- Record Outreach -->
+        <!-- Report Outreach -->
         <x-sidebar-link :href="route('outreach.start')" :active="request()->routeIs('outreach.start') || request()->routeIs('outreach.create')">
             <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
-            <span x-show="open" x-transition>Record Outreach</span>
+            <span x-show="open" x-transition>Report Outreach</span>
         </x-sidebar-link>
 
         <!-- My History -->
@@ -203,7 +203,7 @@
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
-                <span>Record Outreach</span>
+                <span>Report Outreach</span>
             </x-sidebar-link>
 
             <x-sidebar-link :href="route('outreach.index')" :active="request()->routeIs('outreach.index') || request()->routeIs('outreach.show')">
