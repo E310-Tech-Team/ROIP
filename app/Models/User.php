@@ -71,6 +71,20 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $user): void {
+            if ($user->state_id !== null) {
+                return;
+            }
+
+            $resolvedStateId = self::resolveStateIdFromResidence($user->state_of_residence);
+            if ($resolvedStateId !== null) {
+                $user->state_id = $resolvedStateId;
+            }
+        });
+    }
+
     public function role()
     {
         return $this->belongsTo(Role::class);
@@ -147,5 +161,42 @@ class User extends Authenticatable implements MustVerifyEmail
     public function rccgProvince()
     {
         return $this->belongsTo(RccgProvince::class);
+    }
+
+    public static function resolveStateIdFromResidence(?string $stateOfResidence): ?int
+    {
+        $stateValue = trim((string) $stateOfResidence);
+        if ($stateValue === '') {
+            return null;
+        }
+
+        $normalized = mb_strtolower($stateValue);
+        $aliases = [
+            'fct - abuja' => 'FCT',
+            'fct-abuja' => 'FCT',
+            'abuja' => 'FCT',
+            'federal capital territory' => 'FCT',
+        ];
+
+        $candidate = $aliases[$normalized] ?? $stateValue;
+
+        return State::query()
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($candidate)])
+            ->value('id');
+    }
+
+    public function resolveStateId(bool $persist = false): ?int
+    {
+        if ($this->state_id) {
+            return (int) $this->state_id;
+        }
+
+        $resolvedStateId = self::resolveStateIdFromResidence($this->state_of_residence);
+
+        if ($persist && $resolvedStateId !== null) {
+            $this->forceFill(['state_id' => $resolvedStateId])->saveQuietly();
+        }
+
+        return $resolvedStateId;
     }
 }

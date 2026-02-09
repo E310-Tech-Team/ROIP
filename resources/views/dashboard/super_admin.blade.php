@@ -90,6 +90,9 @@
                     <div class="flex justify-between items-center mb-4">
                         <h3 class="text-lg font-semibold text-gray-900">Recent User Registrations</h3>
                         <div class="flex gap-2">
+                            <a href="{{ route('admin.state-diagnostics.index') }}" class="inline-flex items-center px-3 py-1.5 border border-orange-300 text-orange-700 bg-orange-50 font-semibold text-xs uppercase tracking-widest rounded-md hover:bg-orange-100 transition">
+                                State Diagnostics
+                            </a>
                             <a href="{{ route('users.create') }}" class="inline-flex items-center px-3 py-1.5 border-2 border-gold text-gold bg-transparent font-semibold text-xs uppercase tracking-widest rounded-md hover:bg-gold hover:text-white transition">
                                 <svg class="w-3 h-3 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>

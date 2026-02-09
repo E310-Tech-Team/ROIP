@@ -10,6 +10,7 @@ use App\Models\OutreachSession;
 use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class OutreachController extends Controller
 {
@@ -55,9 +56,17 @@ class OutreachController extends Controller
         ]);
 
         if ($request->filled('new_location_name')) {
+            $user = Auth::user();
+            $stateId = $user?->resolveStateId(true);
+            if ($stateId === null) {
+                throw ValidationException::withMessages([
+                    'new_location_name' => 'Please update your profile with a valid state before adding a new location.',
+                ]);
+            }
+
             $location = Location::firstOrCreate([
                 'name' => $request->new_location_name,
-                'state_id' => Auth::user()->state_id ?? 1,
+                'state_id' => $stateId,
             ], [
                 'type' => $request->new_location_type,
                 'address' => $request->new_location_address ?? null,

@@ -97,6 +97,7 @@ class RegisteredUserController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'phone' => $request->phone,
+            'state_id' => User::resolveStateIdFromResidence($request->state_of_residence),
             'state_of_residence' => $request->state_of_residence,
             'address' => $request->address,
             'is_rccg_member' => $request->is_rccg_member,

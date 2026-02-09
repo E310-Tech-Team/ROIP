@@ -6,6 +6,7 @@ use App\Http\Controllers\OutreachSessionController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\AdminStateDiagnosticController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -29,6 +30,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/analytics', [\App\Http\Controllers\AnalyticsController::class, 'index'])->name('analytics.index');
 
     Route::resource('users', UserController::class);
+    Route::get('/admin/state-diagnostics', [AdminStateDiagnosticController::class, 'index'])->name('admin.state-diagnostics.index');
+    Route::post('/admin/state-diagnostics/backfill', [AdminStateDiagnosticController::class, 'backfill'])->name('admin.state-diagnostics.backfill');
     Route::post('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'start'])->name('impersonation.start');
     Route::delete('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'stop'])->name('impersonation.stop');
 

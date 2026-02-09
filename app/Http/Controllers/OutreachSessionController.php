@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 use App\Models\Role;
+use Illuminate\Validation\ValidationException;
 
 class OutreachSessionController extends Controller
 {
@@ -184,10 +185,17 @@ class OutreachSessionController extends Controller
         ]);
 
         if ($request->filled('new_location_name')) {
+            $user = Auth::user();
+            $stateId = $user?->resolveStateId(true);
+            if ($stateId === null) {
+                throw ValidationException::withMessages([
+                    'new_location_name' => 'Please update your profile with a valid state before adding a new location.',
+                ]);
+            }
+
             $location = Location::firstOrCreate([
                 'name' => $request->new_location_name,
-                'state_id' => Auth::user()->state_id ?? 1, // Fallback to 1 if user has no state
-                // In production, we'd want strict state handling
+                'state_id' => $stateId,
             ], [
                 'type' => $request->new_location_type,
                 'address' => $request->new_location_address,
@@ -256,9 +264,16 @@ class OutreachSessionController extends Controller
         }
 
         if (!empty($validated['new_location_name'])) {
+            $stateId = $user->resolveStateId(true);
+            if ($stateId === null) {
+                throw ValidationException::withMessages([
+                    'new_location_name' => 'Please update your profile with a valid state before adding a new location.',
+                ]);
+            }
+
             $location = Location::firstOrCreate([
                 'name' => $validated['new_location_name'],
-                'state_id' => $user->state_id ?? 1,
+                'state_id' => $stateId,
             ], [
                 'type' => $validated['new_location_type'] ?? 'Other',
                 'address' => $validated['new_location_address'] ?? null,
