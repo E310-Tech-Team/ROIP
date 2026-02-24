@@ -90,7 +90,7 @@
                     <td>{{ $session->initiative->name }}</td>
                     <td>
                         {{ $session->location->name ?? 'N/A' }}
-                        <br><span style="color: #999; font-size: 8px;">{{ $session->location->state->name ?? '' }}</span>
+                        <br><span style="color: #999; font-size: 8px;">{{ $session->reportState->name ?? $session->location->state->name ?? '' }}</span>
                     </td>
                     <td>
                         {{ $session->user->name ?? 'N/A' }}

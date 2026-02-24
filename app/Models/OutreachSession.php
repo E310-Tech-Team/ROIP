@@ -12,6 +12,7 @@ class OutreachSession extends Model
     protected $fillable = [
         'initiative_id',
         'location_id',
+        'report_state_id',
         'user_id',
         'attendance',
         'souls_saved',
@@ -32,6 +33,11 @@ class OutreachSession extends Model
     public function location()
     {
         return $this->belongsTo(Location::class);
+    }
+
+    public function reportState()
+    {
+        return $this->belongsTo(State::class, 'report_state_id');
     }
 
     public function user()

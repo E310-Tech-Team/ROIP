@@ -263,6 +263,7 @@ class DataImportController extends Controller
             'user_id' => $user->id,
             'initiative_id' => $initiative->id,
             'location_id' => $location->id,
+            'report_state_id' => $location->state_id,
             'souls_saved' => (int)($row['Souls Saved'] ?? 0),
             'attendance' => (int)($row['Attendance'] ?? 0),
             'rededications' => (int)($row['Rededications'] ?? 0),

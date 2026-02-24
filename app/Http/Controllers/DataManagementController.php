@@ -85,6 +85,7 @@ class DataManagementController extends Controller
             'user.rccgProvince',
             'initiative',
             'location.state',
+            'reportState',
         ])->get();
         
         $csv = "ID,User Name,User Email,User Phone,User RCCG Member,User RCCG Region,User RCCG Province,User Account Type,User Denomination,User Organization Name,User Organization Website,User Organization Social,User State Of Residence,User Address,Initiative,Location,State,Souls Saved,Attendance,Rededications,Date,Notes,Created At\n";
@@ -107,7 +108,7 @@ class DataManagementController extends Controller
                 '"' . str_replace('"', '""', $session->user->address ?? '') . '"',
                 '"' . str_replace('"', '""', $session->initiative->name ?? '') . '"',
                 '"' . str_replace('"', '""', $session->location->name ?? '') . '"',
-                '"' . str_replace('"', '""', $session->location->state->name ?? '') . '"',
+                '"' . str_replace('"', '""', $session->reportState?->name ?? $session->location?->state?->name ?? '') . '"',
                 $session->souls_saved ?? 0,
                 $session->attendance ?? 0,
                 $session->rededications ?? 0,

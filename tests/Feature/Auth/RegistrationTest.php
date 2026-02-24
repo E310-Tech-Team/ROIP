@@ -35,7 +35,9 @@ class RegistrationTest extends TestCase
         $response = $this->post('/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
-            'phone' => '555-000-0000',
+            'phone_country_code' => '234',
+            'phone_national' => '8012345678',
+            'phone' => '+2348012345678',
             'state_of_residence' => 'Test State',
             'address' => 'Test Address',
             'is_rccg_member' => true,
@@ -45,8 +47,8 @@ class RegistrationTest extends TestCase
             'denomination' => 'Test Denomination',
             'region' => 'Test Region',
             'parish_name' => 'Test Parish',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
         ]);
 
         $this->assertAuthenticated();

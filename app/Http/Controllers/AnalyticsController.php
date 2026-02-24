@@ -498,7 +498,15 @@ class AnalyticsController extends Controller
         $q = User::query()->orderBy('name');
 
         if ($user->hasRole(Role::STATE_COORDINATOR)) {
-            $q->where('state_id', $user->state_id);
+            if (!$user->state_id) {
+                return collect();
+            }
+            $q->whereIn('id', function ($sub) use ($user) {
+                $sub->from('outreach_sessions')
+                    ->select('user_id')
+                    ->where('report_state_id', $user->state_id)
+                    ->distinct();
+            });
         } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
             // Users with sessions in the initiatives the admin can access.
             $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id')->values()->all();

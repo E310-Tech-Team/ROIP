@@ -3,10 +3,10 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use App\Services\EmailVerificationCodeService;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class EmailVerificationTest extends TestCase
@@ -26,15 +26,13 @@ class EmailVerificationTest extends TestCase
     {
         $user = User::factory()->unverified()->create();
 
+        $payload = app(EmailVerificationCodeService::class)->createForUser($user);
+
         Event::fake();
 
-        $verificationUrl = URL::temporarySignedRoute(
-            'verification.verify',
-            now()->addMinutes(60),
-            ['id' => $user->id, 'hash' => sha1($user->email)]
-        );
-
-        $response = $this->actingAs($user)->get($verificationUrl);
+        $response = $this->actingAs($user)->post('/verify-email', [
+            'code' => $payload['code'],
+        ]);
 
         Event::assertDispatched(Verified::class);
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
@@ -45,13 +43,11 @@ class EmailVerificationTest extends TestCase
     {
         $user = User::factory()->unverified()->create();
 
-        $verificationUrl = URL::temporarySignedRoute(
-            'verification.verify',
-            now()->addMinutes(60),
-            ['id' => $user->id, 'hash' => sha1('wrong-email')]
-        );
+        app(EmailVerificationCodeService::class)->createForUser($user);
 
-        $this->actingAs($user)->get($verificationUrl);
+        $this->actingAs($user)->from('/verify-email')->post('/verify-email', [
+            'code' => '000000',
+        ]);
 
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
     }

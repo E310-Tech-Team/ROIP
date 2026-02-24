@@ -35,7 +35,7 @@ class OutreachSessionPolicy
             // Check if session location is in user's state
             // Assuming location->state_id matches user->state_id
             // Note: OutreachSession links to Location. Location has state_id.
-            return $outreachSession->location->state_id === $user->state_id;
+            return ($outreachSession->report_state_id ?? $outreachSession->location->state_id) === $user->state_id;
         }
 
         if ($user->hasRole(Role::INITIATIVE_ADMIN)) {

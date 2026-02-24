@@ -280,8 +280,8 @@
                                             </td>
                                             <td class="px-4 py-4 text-sm text-gray-900">
                                                 {{ $session->location->name ?? 'N/A' }}
-                                                @if($session->location &&$session->location->state)
-                                                    <span class="text-xs text-gray-500">({{ $session->location->state->name }})</span>
+                                                @if($session->reportState || ($session->location && $session->location->state))
+                                                    <span class="text-xs text-gray-500">({{ $session->reportState->name ?? $session->location->state->name }})</span>
                                                 @endif
                                             </td>
                                             <td class="px-4 py-4 whitespace-nowrap text-sm font-bold text-brand-primary">

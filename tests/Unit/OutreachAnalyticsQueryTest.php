@@ -40,9 +40,9 @@ class OutreachAnalyticsQueryTest extends TestCase
         $reporterA = User::factory()->create(['role_id' => $lbRole->id, 'state_id' => $stateA->id]);
         $reporterB = User::factory()->create(['role_id' => $lbRole->id, 'state_id' => $stateB->id]);
 
-        OutreachSession::create(['initiative_id' => $init->id, 'location_id' => $locA->id, 'user_id' => $reporterA->id, 'attendance' => 10, 'souls_saved' => 1]);
-        OutreachSession::create(['initiative_id' => $init->id, 'location_id' => $locA->id, 'user_id' => $reporterA->id, 'attendance' => 5, 'souls_saved' => 0]);
-        OutreachSession::create(['initiative_id' => $init->id, 'location_id' => $locB->id, 'user_id' => $reporterB->id, 'attendance' => 7, 'souls_saved' => 2]);
+        OutreachSession::create(['initiative_id' => $init->id, 'location_id' => $locA->id, 'report_state_id' => $stateA->id, 'user_id' => $reporterA->id, 'attendance' => 10, 'souls_saved' => 1]);
+        OutreachSession::create(['initiative_id' => $init->id, 'location_id' => $locA->id, 'report_state_id' => $stateA->id, 'user_id' => $reporterA->id, 'attendance' => 5, 'souls_saved' => 0]);
+        OutreachSession::create(['initiative_id' => $init->id, 'location_id' => $locB->id, 'report_state_id' => $stateB->id, 'user_id' => $reporterB->id, 'attendance' => 7, 'souls_saved' => 2]);
 
         $coordinator = User::factory()->create(['role_id' => $stateRole->id, 'state_id' => $stateA->id]);
 
@@ -72,8 +72,8 @@ class OutreachAnalyticsQueryTest extends TestCase
 
         $reporter = User::factory()->create(['role_id' => $lbRole->id, 'state_id' => $state->id]);
 
-        OutreachSession::create(['initiative_id' => $init1->id, 'location_id' => $loc->id, 'user_id' => $reporter->id, 'attendance' => 10, 'souls_saved' => 1]);
-        OutreachSession::create(['initiative_id' => $init2->id, 'location_id' => $loc->id, 'user_id' => $reporter->id, 'attendance' => 10, 'souls_saved' => 1]);
+        OutreachSession::create(['initiative_id' => $init1->id, 'location_id' => $loc->id, 'report_state_id' => $state->id, 'user_id' => $reporter->id, 'attendance' => 10, 'souls_saved' => 1]);
+        OutreachSession::create(['initiative_id' => $init2->id, 'location_id' => $loc->id, 'report_state_id' => $state->id, 'user_id' => $reporter->id, 'attendance' => 10, 'souls_saved' => 1]);
 
         $admin = User::factory()->create(['role_id' => $initRole->id]);
         $admin->accessibleInitiatives()->attach($init1->id);

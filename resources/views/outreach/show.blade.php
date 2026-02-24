@@ -58,6 +58,7 @@
                             @if($outreach->location->address)
                                 <p class="text-sm text-gray-600 mt-1">{{ $outreach->location->address }}</p>
                             @endif
+                            <p class="text-xs text-gray-500 mt-1">Reported State: {{ $outreach->reportState->name ?? $outreach->location->state->name ?? 'N/A' }}</p>
                             <p class="text-xs text-gray-500 mt-1">Type: {{ ucfirst($outreach->location->type ?? 'N/A') }}</p>
                         </div>
                     </div>

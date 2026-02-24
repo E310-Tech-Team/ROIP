@@ -16,7 +16,7 @@
                         data-offline-outreach="true"
                         data-offline-sync-url="{{ route('outreach.sync-offline') }}"
                         data-initiative-id="{{ $initiative->id }}"
-                        x-data="{ 
+                        x-data="{
                         selectedLocation: '{{ old('location_id') }}',
                         isNewLocation: {{ old('new_location_name') ? 'true' : 'false' }},
                     }">
@@ -32,11 +32,11 @@
                                 </ul>
                             </div>
                         @endif
-                        
+
                         <!-- Location Selection -->
                         <div class="mb-6 border-b pb-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Location Details</h3>
-                            
+
                             <div class="mb-4">
                                 <x-input-label for="location_id" :value="__('Select Location')" />
                                 <select
@@ -49,7 +49,7 @@
                                     <option value="">-- Choose Location --</option>
                                     <option value="__new__">-- Add New Location --</option>
                                     @foreach($locations as $location)
-                                        <option value="{{ $location->id }}">{{ $location->name }} ({{ $location->type }})</option>
+                                        <option value="{{ $location->id }}">{{ $location->name }} ({{ $location->type }}, {{ $location->state->name ?? 'Unknown State' }})</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -58,22 +58,31 @@
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div>
                                         <x-input-label for="new_location_name" :value="__('Location Name')" />
-                                        <x-text-input id="new_location_name" class="block mt-1 w-full" type="text" name="new_location_name" placeholder="e.g. UNILAG Main Auditorium" />
+                                        <x-text-input id="new_location_name" class="block mt-1 w-full" type="text" name="new_location_name" :value="old('new_location_name')" placeholder="e.g. UNILAG Main Auditorium" />
                                     </div>
                                     <div>
                                         <x-input-label for="new_location_type" :value="__('Location Type')" />
                                         <select name="new_location_type" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm">
-                                            <option value="School">School</option>
-                                            <option value="Campus">Campus</option>
-                                            <option value="Crusade Ground">Crusade Ground</option>
-                                            <option value="Street/Community">Street & Community</option>
-                                            <option value="Event Venue">Event Venue</option>
-                                            <option value="Other">Other</option>
+                                            <option value="School" {{ old('new_location_type') === 'School' ? 'selected' : '' }}>School</option>
+                                            <option value="Campus" {{ old('new_location_type') === 'Campus' ? 'selected' : '' }}>Campus</option>
+                                            <option value="Crusade Ground" {{ old('new_location_type') === 'Crusade Ground' ? 'selected' : '' }}>Crusade Ground</option>
+                                            <option value="Street/Community" {{ old('new_location_type') === 'Street/Community' ? 'selected' : '' }}>Street & Community</option>
+                                            <option value="Event Venue" {{ old('new_location_type') === 'Event Venue' ? 'selected' : '' }}>Event Venue</option>
+                                            <option value="Other" {{ old('new_location_type') === 'Other' ? 'selected' : '' }}>Other</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <x-input-label for="new_location_state_id" :value="__('State')" />
+                                        <select id="new_location_state_id" name="new_location_state_id" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm">
+                                            <option value="">-- Select State --</option>
+                                            @foreach($states as $state)
+                                                <option value="{{ $state->id }}" {{ (string) old('new_location_state_id') === (string) $state->id ? 'selected' : '' }}>{{ $state->name }}</option>
+                                            @endforeach
                                         </select>
                                     </div>
                                     <div class="col-span-1 md:col-span-2">
                                         <x-input-label for="new_location_address" :value="__('Address')" />
-                                        <x-text-input id="new_location_address" class="block mt-1 w-full" type="text" name="new_location_address" />
+                                        <x-text-input id="new_location_address" class="block mt-1 w-full" type="text" name="new_location_address" :value="old('new_location_address')" />
                                     </div>
                                 </div>
                                 <button type="button" @click="isNewLocation = false; selectedLocation = ''" class="text-sm text-gray-600 mt-2 hover:underline">Cancel and select existing</button>
@@ -86,15 +95,15 @@
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
                                     <x-input-label for="attendance" :value="__('Total Attendance')" />
-                                    <x-text-input id="attendance" class="block mt-1 w-full" type="number" name="attendance" required min="0" />
+                                    <x-text-input id="attendance" class="block mt-1 w-full" type="number" name="attendance" :value="old('attendance')" required min="0" />
                                 </div>
                                 <div>
                                     <x-input-label for="souls_saved" :value="__('Souls Saved')" />
-                                    <x-text-input id="souls_saved" class="block mt-1 w-full" type="number" name="souls_saved" required min="0" />
+                                    <x-text-input id="souls_saved" class="block mt-1 w-full" type="number" name="souls_saved" :value="old('souls_saved')" required min="0" />
                                 </div>
                                 <div>
                                     <x-input-label for="rededications" :value="__('Rededications')" />
-                                    <x-text-input id="rededications" class="block mt-1 w-full" type="number" name="rededications" min="0" />
+                                    <x-text-input id="rededications" class="block mt-1 w-full" type="number" name="rededications" :value="old('rededications')" min="0" />
                                 </div>
                             </div>
                         </div>
@@ -110,7 +119,7 @@
                                                 {{ $field['label'] }}
                                                 @if(isset($field['required']) && $field['required']) <span class="text-red-500">*</span> @endif
                                             </label>
-                                            
+
                                             @if(!empty($field['description']))
                                                 <p class="text-xs text-gray-500 mb-1">{{ $field['description'] }}</p>
                                             @endif
@@ -158,7 +167,7 @@
                         <!-- Notes -->
                         <div class="mb-6">
                             <x-input-label for="notes" :value="__('Additional Notes / Testimony')" />
-                            <textarea id="notes" name="notes" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm h-24"></textarea>
+                            <textarea id="notes" name="notes" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm h-24">{{ old('notes') }}</textarea>
                         </div>
 
                         <div id="offline-sync-status" class="mb-4 hidden rounded-md border px-4 py-3 text-sm"></div>

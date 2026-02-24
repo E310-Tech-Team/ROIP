@@ -88,6 +88,7 @@ class ReportController extends Controller
         $recentSessions = (clone $query)->with([
             'initiative',
             'location.state',
+            'reportState',
             'user.rccgRegion',
             'user.rccgProvince',
         ])->latest()->limit(50)->get();
@@ -102,6 +103,7 @@ class ReportController extends Controller
         $query = $this->buildQuery($request, $user)->with([
             'initiative',
             'location.state',
+            'reportState',
             'user.rccgRegion',
             'user.rccgProvince',
         ]);
@@ -147,7 +149,7 @@ class ReportController extends Controller
                         $session->created_at->format('Y-m-d H:i'),
                         $session->initiative->name ?? 'N/A',
                         $session->location->name ?? 'N/A',
-                        $session->location?->state?->name ?? 'N/A',
+                        $session->reportState?->name ?? $session->location?->state?->name ?? 'N/A',
                         $session->user->name ?? 'N/A',
                         $session->user->email ?? '',
                         $session->user->phone ?? '',
@@ -212,8 +214,7 @@ class ReportController extends Controller
 
         // State Breakdown (New Feature for Initiative Report)
         $stateStats = (clone $query)
-            ->join('locations', 'locations.id', '=', 'outreach_sessions.location_id')
-            ->join('states', 'states.id', '=', 'locations.state_id')
+            ->join('states', 'states.id', '=', 'outreach_sessions.report_state_id')
             ->select(
                 'states.name',
                 DB::raw('SUM(outreach_sessions.attendance) as attendance'),
@@ -224,7 +225,7 @@ class ReportController extends Controller
             ->limit(10) // Top 10 states
             ->get();
 
-        $recentSessions = (clone $query)->with('location.state', 'user')->latest()->limit(50)->get();
+        $recentSessions = (clone $query)->with('location.state', 'reportState', 'user')->latest()->limit(50)->get();
 
         $filterOptions = $this->buildFilterOptions($request, $user, $initiative->id);
 
@@ -249,9 +250,11 @@ class ReportController extends Controller
 
         // 1. Role Scoping
         if ($user->hasRole(Role::STATE_COORDINATOR)) {
-            $query->whereHas('location', function ($q) use ($user) {
-                $q->where('state_id', $user->state_id);
-            });
+            if ($user->state_id) {
+                $query->where('report_state_id', $user->state_id);
+            } else {
+                $query->whereRaw('1=0');
+            }
         } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
             $initiativeIds = $user->accessibleInitiatives->pluck('id');
             $query->whereIn('initiative_id', $initiativeIds);

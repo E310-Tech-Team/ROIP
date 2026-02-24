@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\V1\OutreachSessionResource;
-use App\Models\Initiative;
 use App\Models\Location;
 use App\Models\OutreachSession;
 use App\Models\Role;
@@ -18,7 +17,7 @@ class OutreachController extends Controller
     {
         $this->authorize('viewAny', OutreachSession::class);
         $user = Auth::user();
-        $query = OutreachSession::with('initiative', 'location');
+        $query = OutreachSession::with('initiative', 'location', 'reportState');
 
         if ($user->hasRole(Role::LIGHT_BEARER)) {
             $query->where('user_id', $user->id);
@@ -26,16 +25,13 @@ class OutreachController extends Controller
             $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id');
             $query->whereIn('initiative_id', $initiativeIds);
         } elseif ($user->hasRole(Role::STATE_COORDINATOR)) {
-            $query->whereHas('location', function ($q) use ($user) {
-                $q->where('state_id', $user->state_id);
-            });
+            $query->where('report_state_id', $user->state_id);
         } elseif ($user->hasRole(Role::PARTNER_ADMIN)) {
             $query->whereHas('user', function ($q) use ($user) {
                 $q->where('partner_id', $user->partner_id);
             });
         }
-        
-        // Paginate results
+
         return OutreachSessionResource::collection($query->latest()->paginate(20));
     }
 
@@ -48,6 +44,7 @@ class OutreachController extends Controller
             'location_id' => 'required_without:new_location_name|nullable|exists:locations,id',
             'new_location_name' => 'required_without:location_id|nullable|string',
             'new_location_type' => 'required_with:new_location_name|nullable|string',
+            'new_location_state_id' => 'required_with:new_location_name|nullable|exists:states,id',
             'attendance' => 'required|integer|min:0',
             'souls_saved' => 'required|integer|min:0',
             'rededications' => 'nullable|integer|min:0',
@@ -56,11 +53,10 @@ class OutreachController extends Controller
         ]);
 
         if ($request->filled('new_location_name')) {
-            $user = Auth::user();
-            $stateId = $user?->resolveStateId(true);
-            if ($stateId === null) {
+            $stateId = (int) ($validated['new_location_state_id'] ?? 0);
+            if ($stateId <= 0) {
                 throw ValidationException::withMessages([
-                    'new_location_name' => 'Please update your profile with a valid state before adding a new location.',
+                    'new_location_state_id' => 'Please select a valid state for the new location.',
                 ]);
             }
 
@@ -73,12 +69,19 @@ class OutreachController extends Controller
             ]);
             $locationId = $location->id;
         } else {
-            $locationId = $request->location_id;
+            $locationId = (int) $validated['location_id'];
+            $stateId = (int) Location::whereKey($locationId)->value('state_id');
+            if ($stateId <= 0) {
+                throw ValidationException::withMessages([
+                    'location_id' => 'Selected location is missing state information.',
+                ]);
+            }
         }
 
         $session = OutreachSession::create([
             'initiative_id' => $validated['initiative_id'],
             'location_id' => $locationId,
+            'report_state_id' => $stateId,
             'user_id' => Auth::id(),
             'attendance' => $validated['attendance'],
             'souls_saved' => $validated['souls_saved'],
