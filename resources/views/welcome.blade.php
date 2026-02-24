@@ -2,7 +2,21 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
-    <title>{{ config('app.name', 'ROIP') }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    @include('partials.seo', [
+        'seoTitle' => 'Light Bearers Hub',
+        'seoDescription' => 'Reach4Christ Hub helps teams track outreach sessions, collaborate, and report gospel impact.',
+        'seoCanonical' => route('home'),
+        'seoNoIndex' => false,
+        'seoKeywords' => 'ministry outreach tracking, church outreach software, evangelism dashboard, impact reporting',
+        'seoJsonLd' => [
+            '@context' => 'https://schema.org',
+            '@type' => 'WebSite',
+            'name' => config('app.name', 'Reach4Christ Hub'),
+            'url' => route('home'),
+            'description' => 'Outreach tracking and reporting platform for ministry teams.',
+        ],
+    ])
     <link rel="icon" href="{{ asset('favicon.png') }}" type="image/png">
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.bunny.net">

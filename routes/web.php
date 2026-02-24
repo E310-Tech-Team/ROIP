@@ -8,9 +8,50 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\AdminStateDiagnosticController;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::view('/', 'welcome')->name('home');
+
+Route::get('/sitemap.xml', function () {
+    return response()->view('sitemap', [
+        'urls' => [
+            [
+                'loc' => route('home'),
+                'lastmod' => now()->toDateString(),
+                'changefreq' => 'weekly',
+                'priority' => '1.0',
+            ],
+        ],
+    ])->header('Content-Type', 'application/xml; charset=UTF-8');
+})->name('sitemap');
+
+Route::get('/robots.txt', function () {
+    $lines = [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /dashboard',
+        'Disallow: /initiatives',
+        'Disallow: /outreach',
+        'Disallow: /analytics',
+        'Disallow: /users',
+        'Disallow: /admin',
+        'Disallow: /reports',
+        'Disallow: /data-management',
+        'Disallow: /filter-presets',
+        'Disallow: /profile',
+        'Disallow: /notifications',
+        'Disallow: /login',
+        'Disallow: /register',
+        'Disallow: /forgot-password',
+        'Disallow: /reset-password',
+        'Disallow: /verify-email',
+        'Disallow: /confirm-password',
+        'Disallow: /auth/',
+        'Sitemap: '.route('sitemap'),
+    ];
+
+    return response(implode("\n", $lines)."\n", 200, [
+        'Content-Type' => 'text/plain; charset=UTF-8',
+    ]);
+})->name('robots');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
