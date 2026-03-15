@@ -19,14 +19,17 @@ class OutreachSessionObserver
         // 2. Light Bearer Cache
         Cache::forget("dashboard_stats_user_{$session->user_id}");
 
-        // 3. State Coordinator Cache (requires loading relationship or knowing location)
-        if ($session->location_id) {
-            // We need to load the location to get the state_id
-             $session->loadMissing('location');
-             if ($session->location) {
-                 Cache::forget("dashboard_stats_state_{$session->location->state_id}");
-                 Cache::forget("dashboard_leaderboard_state_{$session->location->state_id}");
-             }
+        // 3. State Coordinator Cache — clear by report_state_id (captured at submission time)
+        if ($session->report_state_id) {
+            Cache::forget("dashboard_stats_state_{$session->report_state_id}");
+            Cache::forget("dashboard_leaderboard_state_{$session->report_state_id}");
+        } elseif ($session->location_id) {
+            // Fallback: derive from location for legacy rows without report_state_id
+            $session->loadMissing('location');
+            if ($session->location) {
+                Cache::forget("dashboard_stats_state_{$session->location->state_id}");
+                Cache::forget("dashboard_leaderboard_state_{$session->location->state_id}");
+            }
         }
 
         // 4. NGO Partner Cache

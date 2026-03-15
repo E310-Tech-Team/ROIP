@@ -62,8 +62,14 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/outreach/start', [OutreachSessionController::class, 'selectInitiative'])->name('outreach.start');
     Route::get('/outreach/create/{initiative}', [OutreachSessionController::class, 'create'])->name('outreach.create');
-    Route::post('/outreach/store/{initiative}', [OutreachSessionController::class, 'store'])->name('outreach.store');
-    Route::post('/outreach/offline-sync', [OutreachSessionController::class, 'syncOffline'])->name('outreach.sync-offline');
+    // Max 30 outreach submissions per hour per user
+    Route::post('/outreach/store/{initiative}', [OutreachSessionController::class, 'store'])
+        ->middleware('throttle:30,60')
+        ->name('outreach.store');
+    // Max 60 offline syncs per hour (batches of retries are expected)
+    Route::post('/outreach/offline-sync', [OutreachSessionController::class, 'syncOffline'])
+        ->middleware('throttle:60,60')
+        ->name('outreach.sync-offline');
     Route::get('/outreach/history', [OutreachSessionController::class, 'index'])->name('outreach.index');
     Route::get('/outreach/{outreach}', [OutreachSessionController::class, 'show'])->name('outreach.show');
 
@@ -77,8 +83,15 @@ Route::middleware('auth')->group(function () {
     Route::delete('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'stop'])->name('impersonation.stop');
 
     Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
-    Route::get('/reports/export/pdf', [\App\Http\Controllers\ReportController::class, 'exportPdf'])->name('reports.export.pdf');
-    Route::get('/reports/export/csv', [\App\Http\Controllers\ReportController::class, 'exportCsv'])->name('reports.export.csv');
+    // Max 10 exports per hour — exports are expensive operations
+    Route::get('/reports/export/pdf', [\App\Http\Controllers\ReportController::class, 'exportPdf'])
+        ->middleware('throttle:10,60')
+        ->name('reports.export.pdf');
+    Route::get('/reports/export/csv', [\App\Http\Controllers\ReportController::class, 'exportCsv'])
+        ->middleware('throttle:10,60')
+        ->name('reports.export.csv');
+    Route::get('/reports/export/download/{token}/{format}', [\App\Http\Controllers\ReportController::class, 'downloadExport'])
+        ->name('reports.export.download');
     Route::get('/reports/initiative/{id}', [\App\Http\Controllers\ReportController::class, 'showInitiative'])->name('reports.initiative');
 
     // Data Management (Backups, Exports, Imports)
@@ -111,5 +124,9 @@ Route::middleware('auth')->group(function () {
 // Social Auth
 Route::get('auth/{provider}', [App\Http\Controllers\Auth\SocialAuthController::class, 'redirectToProvider'])->name('social.redirect');
 Route::get('auth/{provider}/callback', [App\Http\Controllers\Auth\SocialAuthController::class, 'handleProviderCallback'])->name('social.callback');
+
+// Social account linking confirmation (password gate before linking new provider)
+Route::get('/auth/link/confirm', [App\Http\Controllers\Auth\SocialLinkConfirmController::class, 'show'])->name('social.confirm-link');
+Route::post('/auth/link/confirm', [App\Http\Controllers\Auth\SocialLinkConfirmController::class, 'confirm'])->name('social.confirm-link.submit');
 
 require __DIR__.'/auth.php';

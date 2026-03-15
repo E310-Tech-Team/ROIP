@@ -90,5 +90,51 @@ class OutreachAnalyticsQueryTest extends TestCase
         $count = OutreachAnalyticsQuery::base($admin)->count();
         $this->assertSame(0, $count);
     }
-}
 
+    public function test_analytics_state_dimension_uses_reported_state_not_reporter_state(): void
+    {
+        $stateRole = $this->createRole(Role::STATE_COORDINATOR);
+        $lbRole = $this->createRole(Role::LIGHT_BEARER);
+
+        $ogun = State::create(['name' => 'Ogun']);
+        $anambra = State::create(['name' => 'Anambra']);
+
+        $locationInAnambra = Location::create([
+            'name' => 'Awka Outreach Point',
+            'state_id' => $anambra->id,
+            'type' => 'Campus',
+        ]);
+
+        $initiative = Initiative::create([
+            'name' => 'State Missions',
+            'status' => 'active',
+        ]);
+
+        // Reporter account is Ogun, but reported outreach is Anambra.
+        $reporter = User::factory()->create([
+            'role_id' => $lbRole->id,
+            'state_id' => $ogun->id,
+        ]);
+
+        OutreachSession::create([
+            'initiative_id' => $initiative->id,
+            'location_id' => $locationInAnambra->id,
+            'report_state_id' => $anambra->id,
+            'user_id' => $reporter->id,
+            'attendance' => 30,
+            'souls_saved' => 8,
+        ]);
+
+        $ogunCoordinator = User::factory()->create([
+            'role_id' => $stateRole->id,
+            'state_id' => $ogun->id,
+        ]);
+        $anambraCoordinator = User::factory()->create([
+            'role_id' => $stateRole->id,
+            'state_id' => $anambra->id,
+        ]);
+
+        $this->assertSame(0, OutreachAnalyticsQuery::base($ogunCoordinator)->count());
+        $this->assertSame(1, OutreachAnalyticsQuery::base($anambraCoordinator)->count());
+    }
+}

@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\NoCacheHtmlResponse;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -24,6 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             NoCacheHtmlResponse::class,
+        ]);
+
+        $middleware->api(prepend: [
+            ForceJsonResponse::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

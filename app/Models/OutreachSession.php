@@ -4,10 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class OutreachSession extends Model
 {
-    use HasFactory, \App\Traits\Auditable;
+    use HasFactory, SoftDeletes, \App\Traits\Auditable;
 
     protected $fillable = [
         'initiative_id',
@@ -19,6 +20,7 @@ class OutreachSession extends Model
         'rededications',
         'session_data',
         'notes',
+        'idempotency_key',
     ];
 
     protected $casts = [

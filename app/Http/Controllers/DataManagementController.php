@@ -8,8 +8,8 @@ use App\Models\Initiative;
 use App\Models\Location;
 use App\Models\State;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
-use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
 use ZipArchive;
 
@@ -217,10 +217,38 @@ class DataManagementController extends Controller
 
     private function exportDatabase($timestamp)
     {
-        $dbPath = database_path('database.sqlite');
-        $filename = "database_export_{$timestamp}.sqlite";
-        
-        return Response::download($dbPath, $filename);
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'sqlite') {
+            $dbPath   = database_path('database.sqlite');
+            $filename = "database_export_{$timestamp}.sqlite";
+            return Response::download($dbPath, $filename);
+        }
+
+        // MySQL/MariaDB: trigger a mysqldump and stream the result
+        $config   = config('database.connections.' . config('database.default'));
+        $filename = "database_export_{$timestamp}.sql.gz";
+        $tmpFile  = storage_path("app/exports/{$filename}");
+
+        if (! file_exists(dirname($tmpFile))) {
+            mkdir(dirname($tmpFile), 0755, true);
+        }
+
+        $host     = escapeshellarg($config['host'] ?? '127.0.0.1');
+        $port     = escapeshellarg($config['port'] ?? '3306');
+        $database = escapeshellarg($config['database']);
+        $username = escapeshellarg($config['username']);
+        $password = $config['password'] ?? '';
+        $pwFlag   = $password !== '' ? '-p' . escapeshellarg($password) : '';
+
+        $cmd = "mysqldump --single-transaction -h {$host} -P {$port} -u {$username} {$pwFlag} {$database} | gzip > " . escapeshellarg($tmpFile);
+        exec($cmd, $output, $exitCode);
+
+        if ($exitCode !== 0 || ! file_exists($tmpFile)) {
+            return back()->with('error', 'Database export failed. Ensure mysqldump is installed.');
+        }
+
+        return Response::download($tmpFile, $filename)->deleteFileAfterSend(true);
     }
 
     public function downloadBackup($filename)
@@ -248,30 +276,54 @@ class DataManagementController extends Controller
     private function getBackupFiles()
     {
         $backupPath = storage_path('app/backups');
-        
-        if (!file_exists($backupPath)) {
+
+        if (! file_exists($backupPath)) {
             return collect();
         }
-        
-        $files = glob($backupPath . '/*.sqlite');
-        
-        return collect($files)->map(function($file) {
+
+        // Collect both MySQL (.sql.gz) and legacy SQLite backups
+        $files = array_merge(
+            glob($backupPath . '/*.sql.gz') ?: [],
+            glob($backupPath . '/*.sqlite') ?: [],
+        );
+
+        return collect($files)->map(function ($file) {
+            $base = basename($file);
             return [
-                'name' => basename($file),
+                'name' => $base,
                 'size' => $this->formatBytes(filesize($file)),
                 'date' => Carbon::createFromTimestamp(filemtime($file)),
-                'type' => strpos(basename($file), 'daily') !== false ? 'Daily' : (strpos(basename($file), 'weekly') !== false ? 'Weekly' : 'Manual'),
+                'type' => str_contains($base, 'daily') ? 'Daily'
+                    : (str_contains($base, 'weekly') ? 'Weekly' : 'Manual'),
             ];
         })->sortByDesc('date')->values();
     }
 
-    private function getDatabaseSize()
+    private function getDatabaseSize(): string
     {
-        $dbPath = database_path('database.sqlite');
-        if (file_exists($dbPath)) {
-            return $this->formatBytes(filesize($dbPath));
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'sqlite') {
+            $dbPath = database_path('database.sqlite');
+            return file_exists($dbPath) ? $this->formatBytes(filesize($dbPath)) : '0 B';
         }
-        return '0 B';
+
+        // MySQL: query information_schema for the live database size
+        $config   = config('database.connections.' . config('database.default'));
+        $database = $config['database'] ?? null;
+
+        if (! $database) {
+            return 'Unknown';
+        }
+
+        $row = DB::selectOne(
+            "SELECT ROUND(SUM(data_length + index_length), 0) AS size
+               FROM information_schema.tables
+              WHERE table_schema = ?",
+            [$database]
+        );
+
+        return $row && $row->size ? $this->formatBytes((int) $row->size) : '0 B';
     }
 
     private function formatBytes($bytes, $precision = 2)

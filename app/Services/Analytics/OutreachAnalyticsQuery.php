@@ -20,7 +20,11 @@ class OutreachAnalyticsQuery
         $q = DB::table('outreach_sessions')
             ->join('initiatives', 'outreach_sessions.initiative_id', '=', 'initiatives.id')
             ->join('locations', 'outreach_sessions.location_id', '=', 'locations.id')
-            ->join('states', 'outreach_sessions.report_state_id', '=', 'states.id')
+            ->leftJoin('states', function ($join) {
+                // Analytics state must come from the state reported on the outreach.
+                // For legacy rows without report_state_id, fallback to location.state_id.
+                $join->on('states.id', '=', DB::raw('COALESCE(outreach_sessions.report_state_id, locations.state_id)'));
+            })
             ->join('users', 'outreach_sessions.user_id', '=', 'users.id')
             ->leftJoin('rccg_regions', 'users.rccg_region_id', '=', 'rccg_regions.id')
             ->leftJoin('rccg_provinces', 'users.rccg_province_id', '=', 'rccg_provinces.id');
@@ -30,7 +34,7 @@ class OutreachAnalyticsQuery
             if (!$user->state_id) {
                 return $q->whereRaw('1=0');
             }
-            $q->where('outreach_sessions.report_state_id', '=', $user->state_id);
+            $q->whereRaw('COALESCE(outreach_sessions.report_state_id, locations.state_id) = ?', [$user->state_id]);
         } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
             $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id')->values()->all();
             if (count($initiativeIds) === 0) {
@@ -57,7 +61,7 @@ class OutreachAnalyticsQuery
         }
 
         if (!empty($filters['state_id'])) {
-            $q->where('outreach_sessions.report_state_id', '=', $filters['state_id']);
+            $q->whereRaw('COALESCE(outreach_sessions.report_state_id, locations.state_id) = ?', [$filters['state_id']]);
         }
 
         if (!empty($filters['location_id'])) {

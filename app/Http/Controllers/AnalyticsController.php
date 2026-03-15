@@ -13,8 +13,6 @@ use App\Models\Role;
 use App\Services\Analytics\OutreachAnalyticsQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AnalyticsController extends Controller
@@ -177,57 +175,54 @@ class AnalyticsController extends Controller
         ];
     }
 
-    private function dbDriver(): string
-    {
-        return DB::connection()->getDriverName();
-    }
-
-    private function timeGroupExpr(string $grain): string
-    {
-        $driver = $this->dbDriver();
-        if ($driver === 'sqlite') {
-            return match ($grain) {
-                'day' => "strftime('%Y-%m-%d', outreach_sessions.created_at)",
-                'week' => "strftime('%Y-W%W', outreach_sessions.created_at)",
-                default => "strftime('%Y-%m', outreach_sessions.created_at)",
-            };
-        }
-
-        // MySQL/MariaDB
-        return match ($grain) {
-            'day' => "DATE_FORMAT(outreach_sessions.created_at, '%Y-%m-%d')",
-            'week' => "DATE_FORMAT(outreach_sessions.created_at, '%x-W%v')",
-            default => "DATE_FORMAT(outreach_sessions.created_at, '%Y-%m')",
-        };
-    }
-
     private function timeSeries($q, string $grain): array
     {
-        $groupExpr = $this->timeGroupExpr($grain);
-
-        $rows = $q->selectRaw("
-                {$groupExpr} as bucket,
-                COUNT(outreach_sessions.id) as sessions,
-                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
-                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls,
-                COALESCE(SUM(outreach_sessions.rededications), 0) as rededications
-            ")
-            ->groupBy('bucket')
-            ->orderBy('bucket')
+        $rows = $q->select([
+                'outreach_sessions.created_at',
+                'outreach_sessions.attendance',
+                'outreach_sessions.souls_saved',
+                'outreach_sessions.rededications',
+            ])
+            ->orderBy('outreach_sessions.created_at')
             ->get();
 
-        return $rows->map(function ($r) {
-            $attendance = (int) $r->attendance;
-            $souls = (int) $r->souls;
-            return [
-                'bucket' => $r->bucket,
-                'sessions' => (int) $r->sessions,
-                'attendance' => $attendance,
-                'souls' => $souls,
-                'rededications' => (int) $r->rededications,
-                'conversion_rate' => $attendance > 0 ? ($souls / $attendance) * 100 : 0.0,
-            ];
-        })->all();
+        $buckets = [];
+
+        foreach ($rows as $row) {
+            $timestamp = CarbonImmutable::parse($row->created_at);
+            $bucket = match ($grain) {
+                'day' => $timestamp->format('Y-m-d'),
+                'week' => sprintf('%s-W%02d', $timestamp->isoWeekYear(), $timestamp->isoWeek()),
+                default => $timestamp->format('Y-m'),
+            };
+
+            if (!isset($buckets[$bucket])) {
+                $buckets[$bucket] = [
+                    'bucket' => $bucket,
+                    'sessions' => 0,
+                    'attendance' => 0,
+                    'souls' => 0,
+                    'rededications' => 0,
+                    'conversion_rate' => 0.0,
+                ];
+            }
+
+            $buckets[$bucket]['sessions']++;
+            $buckets[$bucket]['attendance'] += (int) $row->attendance;
+            $buckets[$bucket]['souls'] += (int) $row->souls_saved;
+            $buckets[$bucket]['rededications'] += (int) $row->rededications;
+        }
+
+        ksort($buckets);
+
+        foreach ($buckets as &$bucketRow) {
+            $bucketRow['conversion_rate'] = $bucketRow['attendance'] > 0
+                ? ($bucketRow['souls'] / $bucketRow['attendance']) * 100
+                : 0.0;
+        }
+        unset($bucketRow);
+
+        return array_values($buckets);
     }
 
     private function initiativeBreakdown($q): array
@@ -444,15 +439,8 @@ class AnalyticsController extends Controller
 
     private function dataQuality($q): array
     {
-        $driver = $this->dbDriver();
-        $notesCond = $driver === 'sqlite'
-            ? "(outreach_sessions.notes IS NOT NULL AND length(trim(outreach_sessions.notes)) > 0)"
-            : "(outreach_sessions.notes IS NOT NULL AND LENGTH(TRIM(outreach_sessions.notes)) > 0)";
-
-        // Cross-driver approximation: in SQLite this is stored as a JSON string.
-        $customCond = $driver === 'mysql'
-            ? "(outreach_sessions.session_data IS NOT NULL AND JSON_LENGTH(outreach_sessions.session_data) > 0)"
-            : "(outreach_sessions.session_data IS NOT NULL AND outreach_sessions.session_data NOT IN ('[]', '{}'))";
+        $notesCond = "(outreach_sessions.notes IS NOT NULL AND LENGTH(TRIM(outreach_sessions.notes)) > 0)";
+        $customCond = "(outreach_sessions.session_data IS NOT NULL AND outreach_sessions.session_data NOT IN ('[]', '{}'))";
 
         $row = $q->selectRaw("
                 COUNT(outreach_sessions.id) as sessions,
@@ -503,8 +491,9 @@ class AnalyticsController extends Controller
             }
             $q->whereIn('id', function ($sub) use ($user) {
                 $sub->from('outreach_sessions')
-                    ->select('user_id')
-                    ->where('report_state_id', $user->state_id)
+                    ->join('locations', 'locations.id', '=', 'outreach_sessions.location_id')
+                    ->select('outreach_sessions.user_id')
+                    ->whereRaw('COALESCE(outreach_sessions.report_state_id, locations.state_id) = ?', [$user->state_id])
                     ->distinct();
             });
         } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {

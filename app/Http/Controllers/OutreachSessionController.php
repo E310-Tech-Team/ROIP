@@ -2,65 +2,56 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreOutreachSessionRequest;
+use App\Http\Requests\SyncOfflineOutreachRequest;
 use App\Models\Initiative;
 use App\Models\Location;
 use App\Models\OutreachSession;
 use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
-use App\Notifications\OutreachSubmissionReceived;
+use App\Services\OutreachSessionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class OutreachSessionController extends Controller
 {
+    public function __construct(private readonly OutreachSessionService $service) {}
+
     public function index(Request $request): View
     {
-        $user = Auth::user();
+        $user  = Auth::user();
         $query = OutreachSession::with(['initiative', 'location.state', 'reportState', 'user']);
 
-        // Apply role-based access control
+        // Role-based scoping
         if ($user->hasRole(Role::SUPER_ADMIN)) {
-            // Super Admin sees all
+            // sees all
         } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
-            $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id');
-            $query->whereIn('initiative_id', $initiativeIds);
+            $query->whereIn('initiative_id', $user->accessibleInitiatives()->pluck('initiatives.id'));
         } elseif ($user->hasRole(Role::STATE_COORDINATOR)) {
-            if ($user->state_id) {
-                $query->where('report_state_id', $user->state_id);
-            } else {
-                $query->whereRaw('1=0');
-            }
+            $query->when($user->state_id,
+                fn ($q) => $q->where('report_state_id', $user->state_id),
+                fn ($q) => $q->whereRaw('1=0')
+            );
         } elseif ($user->hasRole(Role::PARTNER_ADMIN)) {
-            $query->whereHas('user', function ($q) use ($user) {
-                $q->where('partner_id', $user->partner_id);
-            });
+            $query->whereHas('user', fn ($q) => $q->where('partner_id', $user->partner_id));
         } else {
-            // Light Bearer or any regular user: only see their own
             $query->where('user_id', $user->id);
         }
 
-        // Global Search
+        // Search
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('notes', 'like', "%{$search}%")
-                    ->orWhereHas('location', function ($locQuery) use ($search) {
-                        $locQuery->where('name', 'like', "%{$search}%")
-                            ->orWhere('address', 'like', "%{$search}%");
-                    })
-                    ->orWhereHas('initiative', function ($initQuery) use ($search) {
-                        $initQuery->where('name', 'like', "%{$search}%");
-                    })
-                    ->orWhereHas('user', function ($userQuery) use ($search) {
-                        $userQuery->where('name', 'like', "%{$search}%");
-                    });
+                    ->orWhereHas('location', fn ($lq) => $lq->where('name', 'like', "%{$search}%")->orWhere('address', 'like', "%{$search}%"))
+                    ->orWhereHas('initiative', fn ($iq) => $iq->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
             });
         }
 
-        // Date Range Filters
+        // Date filters
         if ($request->filled('date_from')) {
             $query->whereDate('created_at', '>=', $request->date_from);
         }
@@ -68,30 +59,26 @@ class OutreachSessionController extends Controller
             $query->whereDate('created_at', '<=', $request->date_to);
         }
 
-        // Multiple Initiatives Filter
+        // Initiative filter
         if ($request->filled('initiatives') && is_array($request->initiatives)) {
             $query->whereIn('initiative_id', $request->initiatives);
         }
 
-        // State Filter (state recorded on each report)
+        // State / location filters
         if ($request->filled('state_id')) {
             $query->where('report_state_id', $request->state_id);
         }
-
-        // Location Filter
         if ($request->filled('location_id')) {
             $query->where('location_id', $request->location_id);
         }
 
-        // Souls Saved Range
+        // Metric range filters
         if ($request->filled('souls_min')) {
             $query->where('souls_saved', '>=', $request->souls_min);
         }
         if ($request->filled('souls_max')) {
             $query->where('souls_saved', '<=', $request->souls_max);
         }
-
-        // Attendance Range
         if ($request->filled('attendance_min')) {
             $query->where('attendance', '>=', $request->attendance_min);
         }
@@ -99,218 +86,67 @@ class OutreachSessionController extends Controller
             $query->where('attendance', '<=', $request->attendance_max);
         }
 
-        // User/Light Bearer Filter (for coordinators/admins)
-        if ($request->filled('user_id') && ($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::STATE_COORDINATOR) || $user->hasRole(Role::INITIATIVE_ADMIN))) {
+        // User filter (admins/coordinators only)
+        if ($request->filled('user_id') && $user->hasRole([Role::SUPER_ADMIN, Role::STATE_COORDINATOR, Role::INITIATIVE_ADMIN])) {
             $query->where('user_id', $request->user_id);
         }
 
         $totalCount = $query->count();
-        $sessions = $query->latest()->paginate(20)->withQueryString();
+        $sessions   = $query->latest()->paginate(20)->withQueryString();
 
-        $initiatives = Initiative::where('status', 'active')->orderBy('name')->get();
-        $states = State::orderBy('name')->get();
-        $locations = $request->filled('state_id')
+        $initiatives  = Initiative::where('status', 'active')->orderBy('name')->get();
+        $states       = State::orderBy('name')->get();
+        $locations    = $request->filled('state_id')
             ? Location::where('state_id', $request->state_id)->orderBy('name')->get()
             : collect();
-
         $savedFilters = \App\Models\SavedFilter::where('user_id', $user->id)
             ->orWhere('is_shared', true)
             ->orderBy('name')
             ->get();
 
-        $users = collect();
-        if ($user->hasRole(Role::SUPER_ADMIN)) {
-            $users = User::orderBy('name')->get();
-        } elseif ($user->hasRole(Role::STATE_COORDINATOR) && $user->state_id) {
-            $users = User::whereIn('id', function ($sub) use ($user) {
-                $sub->from('outreach_sessions')
-                    ->select('user_id')
-                    ->where('report_state_id', $user->state_id)
-                    ->distinct();
-            })->orderBy('name')->get();
-        } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
-            $initiativeIds = $user->accessibleInitiatives()->pluck('initiatives.id');
-            $users = User::whereHas('accessibleInitiatives', function ($q) use ($initiativeIds) {
-                $q->whereIn('initiatives.id', $initiativeIds);
-            })->orderBy('name')->get();
-        }
+        $users = $this->resolveUserDropdown($user);
 
-        return view('outreach.index', compact(
-            'sessions',
-            'initiatives',
-            'states',
-            'locations',
-            'savedFilters',
-            'users',
-            'totalCount'
-        ));
+        return view('outreach.index', compact('sessions', 'initiatives', 'states', 'locations', 'savedFilters', 'users', 'totalCount'));
     }
 
     public function selectInitiative(): View
     {
         $this->authorize('create', OutreachSession::class);
-        $initiatives = Initiative::where('status', 'active')->get();
-        return view('outreach.select-initiative', compact('initiatives'));
+        return view('outreach.select-initiative', [
+            'initiatives' => Initiative::where('status', 'active')->get(),
+        ]);
     }
 
     public function create(Initiative $initiative): View
     {
         $this->authorize('create', OutreachSession::class);
-        $locations = Location::with('state')->orderBy('name')->get();
-        $states = State::orderBy('name')->get();
-
-        return view('outreach.create', compact('initiative', 'locations', 'states'));
+        return view('outreach.create', [
+            'initiative' => $initiative,
+            'locations'  => Location::with('state')->orderBy('name')->get(),
+            'states'     => State::orderBy('name')->get(),
+        ]);
     }
 
-    public function store(Request $request, Initiative $initiative)
+    public function store(StoreOutreachSessionRequest $request, Initiative $initiative)
     {
         $this->authorize('create', OutreachSession::class);
 
-        if ($request->input('location_id') === '__new__') {
-            $request->merge(['location_id' => null]);
-        }
-
-        $validated = $request->validate([
-            'location_id' => 'required_without:new_location_name|nullable|exists:locations,id',
-            'new_location_name' => 'required_without:location_id|nullable|string',
-            'new_location_type' => 'required_with:new_location_name|nullable|string',
-            'new_location_address' => 'nullable|string',
-            'new_location_state_id' => 'required_with:new_location_name|nullable|exists:states,id',
-            'attendance' => 'required|integer|min:0',
-            'souls_saved' => 'required|integer|min:0',
-            'rededications' => 'nullable|integer|min:0',
-            'answers' => 'nullable|array',
-            'notes' => 'nullable|string',
-        ]);
-
-        if ($request->filled('new_location_name')) {
-            $stateId = (int) ($validated['new_location_state_id'] ?? 0);
-            if ($stateId <= 0) {
-                throw ValidationException::withMessages([
-                    'new_location_state_id' => 'Please select a valid state for the new location.',
-                ]);
-            }
-
-            $location = Location::firstOrCreate([
-                'name' => $request->new_location_name,
-                'state_id' => $stateId,
-            ], [
-                'type' => $request->new_location_type,
-                'address' => $request->new_location_address,
-            ]);
-            $locationId = $location->id;
-        } else {
-            $locationId = (int) $request->location_id;
-            $stateId = (int) Location::whereKey($locationId)->value('state_id');
-            if ($stateId <= 0) {
-                throw ValidationException::withMessages([
-                    'location_id' => 'Selected location is missing state information.',
-                ]);
-            }
-        }
-
-        $answers = $validated['answers'] ?? [];
-
-        // Handle File Uploads for Custom Fields
-        if ($initiative->custom_fields) {
-            foreach ($initiative->custom_fields as $field) {
-                if (($field['type'] ?? '') === 'file') {
-                    $fieldName = $field['label'];
-                    if ($request->hasFile("answers.$fieldName")) {
-                        $path = $request->file("answers.$fieldName")->store('outreach-uploads', 'public');
-                        $answers[$fieldName] = $path;
-                    }
-                }
-            }
-        }
-
-        $session = OutreachSession::create([
-            'initiative_id' => $initiative->id,
-            'location_id' => $locationId,
-            'report_state_id' => $stateId,
-            'user_id' => Auth::id(),
-            'attendance' => $validated['attendance'],
-            'souls_saved' => $validated['souls_saved'],
-            'rededications' => $validated['rededications'] ?? 0,
-            'session_data' => $answers,
-            'notes' => $request->notes,
-        ]);
-
-        $session->loadMissing('initiative');
-        $request->user()->notify(new OutreachSubmissionReceived($session));
+        $this->service->create($request->validated(), $initiative, $request->user());
 
         return redirect()->route('dashboard')->with('success', 'Outreach Report Submitted Successfully!');
     }
 
-    public function syncOffline(Request $request)
+    public function syncOffline(SyncOfflineOutreachRequest $request)
     {
         $this->authorize('create', OutreachSession::class);
 
-        $validated = $request->validate([
-            'initiative_id' => 'required|exists:initiatives,id',
-            'location_id' => 'required_without:new_location_name|nullable|exists:locations,id',
-            'new_location_name' => 'required_without:location_id|nullable|string',
-            'new_location_type' => 'required_with:new_location_name|nullable|string',
-            'new_location_address' => 'nullable|string',
-            'new_location_state_id' => 'required_with:new_location_name|nullable|exists:states,id',
-            'attendance' => 'required|integer|min:0',
-            'souls_saved' => 'required|integer|min:0',
-            'rededications' => 'nullable|integer|min:0',
-            'answers' => 'nullable|array',
-            'notes' => 'nullable|string',
-        ]);
-
+        $validated  = $request->validated();
         $initiative = Initiative::findOrFail($validated['initiative_id']);
-        $user = $request->user();
-
-        if (!($user instanceof User)) {
-            abort(401, 'Unauthorized.');
-        }
-
-        if (!empty($validated['new_location_name'])) {
-            $stateId = (int) ($validated['new_location_state_id'] ?? 0);
-            if ($stateId <= 0) {
-                throw ValidationException::withMessages([
-                    'new_location_state_id' => 'Please select a valid state for the new location.',
-                ]);
-            }
-
-            $location = Location::firstOrCreate([
-                'name' => $validated['new_location_name'],
-                'state_id' => $stateId,
-            ], [
-                'type' => $validated['new_location_type'] ?? 'Other',
-                'address' => $validated['new_location_address'] ?? null,
-            ]);
-            $locationId = $location->id;
-        } else {
-            $locationId = (int) $validated['location_id'];
-            $stateId = (int) Location::whereKey($locationId)->value('state_id');
-            if ($stateId <= 0) {
-                throw ValidationException::withMessages([
-                    'location_id' => 'Selected location is missing state information.',
-                ]);
-            }
-        }
-
-        $session = OutreachSession::create([
-            'initiative_id' => $initiative->id,
-            'location_id' => $locationId,
-            'report_state_id' => $stateId,
-            'user_id' => $user->id,
-            'attendance' => $validated['attendance'],
-            'souls_saved' => $validated['souls_saved'],
-            'rededications' => $validated['rededications'] ?? 0,
-            'session_data' => $validated['answers'] ?? [],
-            'notes' => $validated['notes'] ?? null,
-        ]);
-
-        $session->loadMissing('initiative');
-        $user->notify(new OutreachSubmissionReceived($session));
+        $session    = $this->service->create($validated, $initiative, $request->user());
 
         return response()->json([
-            'status' => 'ok',
-            'message' => 'Outreach synced successfully.',
+            'status'     => 'ok',
+            'message'    => 'Outreach synced successfully.',
             'session_id' => $session->id,
         ]);
     }
@@ -318,9 +154,33 @@ class OutreachSessionController extends Controller
     public function show(OutreachSession $outreach): View
     {
         $this->authorize('view', $outreach);
-
         $outreach->load(['initiative', 'location.state', 'reportState', 'user']);
-
         return view('outreach.show', compact('outreach'));
+    }
+
+    // ── Private helpers ────────────────────────────────────────────────────────
+
+    private function resolveUserDropdown(User $user)
+    {
+        if ($user->hasRole(Role::SUPER_ADMIN)) {
+            return User::orderBy('name')->get();
+        }
+
+        if ($user->hasRole(Role::STATE_COORDINATOR) && $user->state_id) {
+            return User::whereIn('id', function ($sub) use ($user) {
+                $sub->from('outreach_sessions')
+                    ->select('user_id')
+                    ->where('report_state_id', $user->state_id)
+                    ->distinct();
+            })->orderBy('name')->get();
+        }
+
+        if ($user->hasRole(Role::INITIATIVE_ADMIN)) {
+            $ids = $user->accessibleInitiatives()->pluck('initiatives.id');
+            return User::whereHas('accessibleInitiatives', fn ($q) => $q->whereIn('initiatives.id', $ids))
+                ->orderBy('name')->get();
+        }
+
+        return collect();
     }
 }

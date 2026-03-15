@@ -165,24 +165,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public static function resolveStateIdFromResidence(?string $stateOfResidence): ?int
     {
-        $stateValue = trim((string) $stateOfResidence);
-        if ($stateValue === '') {
-            return null;
-        }
-
-        $normalized = mb_strtolower($stateValue);
-        $aliases = [
-            'fct - abuja' => 'FCT',
-            'fct-abuja' => 'FCT',
-            'abuja' => 'FCT',
-            'federal capital territory' => 'FCT',
-        ];
-
-        $candidate = $aliases[$normalized] ?? $stateValue;
-
-        return State::query()
-            ->whereRaw('LOWER(name) = ?', [mb_strtolower($candidate)])
-            ->value('id');
+        return app(\App\Services\StateResolver::class)->resolve($stateOfResidence);
     }
 
     public function resolveStateId(bool $persist = false): ?int

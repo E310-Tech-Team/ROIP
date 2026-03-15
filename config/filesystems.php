@@ -2,6 +2,8 @@
 
 return [
 
+    'export_disk' => env('EXPORT_DISK', 'local'),
+
     /*
     |--------------------------------------------------------------------------
     | Default Filesystem Disk

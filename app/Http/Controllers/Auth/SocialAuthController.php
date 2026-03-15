@@ -53,18 +53,28 @@ class SocialAuthController extends Controller
         $lightBearerRoleId = Role::where('name', Role::LIGHT_BEARER)->value('id');
 
         if ($user) {
-            // User exists, update their social ID if not present
-            if ($provider === 'google' && !$user->google_id) {
-                $user->update(['google_id' => $socialUser->getId()]);
+            $providerIdField = $provider . '_id';
+
+            // If this provider is not yet linked to the account, require the
+            // user to confirm their password first before linking, preventing
+            // account takeover via a compromised OAuth provider.
+            if (! $user->{$providerIdField}) {
+                // Store the pending link in session and redirect to confirmation
+                session([
+                    'social_link_pending' => [
+                        'provider'    => $provider,
+                        'provider_id' => $socialUser->getId(),
+                        'avatar'      => $socialUser->getAvatar(),
+                        'user_id'     => $user->id,
+                    ],
+                ]);
+
+                return redirect()->route('social.confirm-link')
+                    ->with('info', 'Please confirm your password to link your ' . ucfirst($provider) . ' account.');
             }
-            // For facebook
-            if ($provider === 'facebook' && !$user->facebook_id) {
-                $user->update(['facebook_id' => $socialUser->getId()]);
-            }
-            
-            // If they don't have an avatar, maybe grab it?
-            if (!$user->avatar) {
-                 $user->update(['avatar' => $socialUser->getAvatar()]);
+
+            if (! $user->avatar) {
+                $user->update(['avatar' => $socialUser->getAvatar()]);
             }
 
         } else {

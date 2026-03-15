@@ -49,6 +49,26 @@
             <!-- Top Navigation -->
             <x-top-nav />
 
+            @if(session('success') || session('error'))
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4">
+                    @if(session('success'))
+                        <div class="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                            {{ session('success') }}
+                            @if(session('export_download_url'))
+                                <a href="{{ session('export_download_url') }}" class="ml-2 font-semibold underline">
+                                    Download when ready
+                                </a>
+                            @endif
+                        </div>
+                    @endif
+                    @if(session('error'))
+                        <div class="mt-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                            {{ session('error') }}
+                        </div>
+                    @endif
+                </div>
+            @endif
+
             @if(session('view_as_role'))
                 <div class="bg-amber-100 border-b border-amber-300 px-4 py-3">
                     <div class="max-w-7xl mx-auto text-sm">

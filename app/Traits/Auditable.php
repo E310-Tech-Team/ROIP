@@ -4,6 +4,7 @@ namespace App\Traits;
 
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -59,7 +60,15 @@ trait Auditable
                 'user_agent' => Request::userAgent(),
             ]);
         } catch (Throwable $e) {
-            // Never break the primary write because auditing failed.
+            // Never break the primary write because auditing failed,
+            // but always surface the failure so it can be investigated.
+            Log::critical('Audit log write failed', [
+                'action'         => $action,
+                'auditable_type' => get_class($model),
+                'auditable_id'   => $model->id,
+                'error'          => $e->getMessage(),
+                'trace'          => $e->getTraceAsString(),
+            ]);
         }
     }
 }
