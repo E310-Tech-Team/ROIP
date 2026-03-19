@@ -4,9 +4,20 @@
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ __('Outreach Details') }}
             </h2>
-            <a href="{{ route('outreach.index') }}" class="text-sm text-brand-primary hover:text-brand-dark-green underline">
-                &larr; Back to History
-            </a>
+            <div class="flex items-center gap-4">
+                @can('delete', $outreach)
+                    <form method="POST" action="{{ route('outreach.destroy', $outreach) }}" onsubmit="return confirm('Delete this outreach report? This can be restored only from the database.');">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="text-sm font-semibold text-red-600 hover:text-red-800">
+                            Delete Report
+                        </button>
+                    </form>
+                @endcan
+                <a href="{{ route('outreach.index') }}" class="text-sm text-brand-primary hover:text-brand-dark-green underline">
+                    &larr; Back to History
+                </a>
+            </div>
         </div>
     </x-slot>
 

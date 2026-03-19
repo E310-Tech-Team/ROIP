@@ -137,4 +137,57 @@ class OutreachAnalyticsQueryTest extends TestCase
         $this->assertSame(0, OutreachAnalyticsQuery::base($ogunCoordinator)->count());
         $this->assertSame(1, OutreachAnalyticsQuery::base($anambraCoordinator)->count());
     }
+
+    public function test_soft_deleted_outreach_sessions_are_excluded_from_analytics(): void
+    {
+        $superAdminRole = $this->createRole(Role::SUPER_ADMIN);
+        $lbRole = $this->createRole(Role::LIGHT_BEARER);
+
+        $state = State::create(['name' => 'Lagos']);
+        $location = Location::create([
+            'name' => 'Main Campus',
+            'state_id' => $state->id,
+            'type' => 'Campus',
+        ]);
+        $initiative = Initiative::create([
+            'name' => 'Campus Missions',
+            'status' => 'active',
+        ]);
+
+        $reporter = User::factory()->create([
+            'role_id' => $lbRole->id,
+            'state_id' => $state->id,
+        ]);
+
+        $activeSession = OutreachSession::create([
+            'initiative_id' => $initiative->id,
+            'location_id' => $location->id,
+            'report_state_id' => $state->id,
+            'user_id' => $reporter->id,
+            'attendance' => 25,
+            'souls_saved' => 5,
+        ]);
+        $deletedSession = OutreachSession::create([
+            'initiative_id' => $initiative->id,
+            'location_id' => $location->id,
+            'report_state_id' => $state->id,
+            'user_id' => $reporter->id,
+            'attendance' => 40,
+            'souls_saved' => 8,
+        ]);
+
+        $deletedSession->delete();
+
+        $admin = User::factory()->create([
+            'role_id' => $superAdminRole->id,
+        ]);
+
+        $sessionIds = OutreachAnalyticsQuery::base($admin)
+            ->select('outreach_sessions.id')
+            ->pluck('outreach_sessions.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $this->assertSame([$activeSession->id], $sessionIds);
+    }
 }

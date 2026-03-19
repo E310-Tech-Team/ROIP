@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl md:text-2xl text-gray-800 leading-tight">
-            {{ __('My Outreach History') }}
+            {{ $showReporterColumn ? __('Outreach History') : __('My Outreach History') }}
         </h2>
     </x-slot>
 
@@ -156,16 +156,16 @@
                             </div>
                         </div>
 
-                        @if($users->isNotEmpty())
-                            <!-- User/Light Bearer Filter (Admins/Coordinators only) -->
+                        @if($canFilterByUser && $users->isNotEmpty())
+                            <!-- User Filter -->
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-2">Light Bearer</label>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">User</label>
                                 <select name="user_id" 
                                         class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-primary focus:ring focus:ring-brand-primary/20">
-                                    <option value="">All Light Bearers</option>
+                                    <option value="">All Users</option>
                                     @foreach($users as $user)
                                         <option value="{{ $user->id }}" {{ request('user_id') == $user->id ? 'selected' : '' }}>
-                                            {{ $user->name }}
+                                            {{ $user->name }} @if($user->email)({{ $user->email }})@endif
                                         </option>
                                     @endforeach
                                 </select>
@@ -262,6 +262,9 @@
                                 <thead class="bg-gray-50">
                                     <tr>
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                                        @if($showReporterColumn)
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Reporter</th>
+                                        @endif
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Initiative</th>
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Location</th>
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Souls Saved</th>
@@ -275,6 +278,14 @@
                                             <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
                                                 {{ $session->created_at->format('M d, Y') }}
                                             </td>
+                                            @if($showReporterColumn)
+                                                <td class="px-4 py-4 text-sm text-gray-900">
+                                                    <div class="font-medium">{{ $session->user->name ?? 'N/A' }}</div>
+                                                    @if($session->user?->email)
+                                                        <div class="text-xs text-gray-500">{{ $session->user->email }}</div>
+                                                    @endif
+                                                </td>
+                                            @endif
                                             <td class="px-4 py-4 text-sm text-gray-900">
                                                 {{ $session->initiative->name ?? 'N/A' }}
                                             </td>
@@ -291,9 +302,20 @@
                                                 {{ $session->attendance ?? '-' }}
                                             </td>
                                             <td class="px-4 py-4 whitespace-nowrap text-sm">
-                                                <a href="{{ route('outreach.show', $session) }}" class="text-brand-primary hover:text-brand-dark-green font-semibold">
-                                                    View Details →
-                                                </a>
+                                                <div class="flex items-center gap-3">
+                                                    <a href="{{ route('outreach.show', $session) }}" class="text-brand-primary hover:text-brand-dark-green font-semibold">
+                                                        View Details
+                                                    </a>
+                                                    @can('delete', $session)
+                                                        <form method="POST" action="{{ route('outreach.destroy', $session) }}" onsubmit="return confirm('Delete this outreach report? This can be restored only from the database.');">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="text-red-600 hover:text-red-800 font-semibold">
+                                                                Delete
+                                                            </button>
+                                                        </form>
+                                                    @endcan
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach

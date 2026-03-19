@@ -18,6 +18,7 @@ class OutreachAnalyticsQuery
     public static function base(User $user): Builder
     {
         $q = DB::table('outreach_sessions')
+            ->whereNull('outreach_sessions.deleted_at')
             ->join('initiatives', 'outreach_sessions.initiative_id', '=', 'initiatives.id')
             ->join('locations', 'outreach_sessions.location_id', '=', 'locations.id')
             ->leftJoin('states', function ($join) {

@@ -12,7 +12,7 @@ use Illuminate\Validation\Rules;
 
 class UserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         $this->authorize('viewAny', User::class);
 
@@ -28,8 +28,33 @@ class UserController extends Controller
             $query->where('partner_id', $currentUser->partner_id);
         }
 
-        $users = $query->latest()->paginate(20);
-        return view('users.index', compact('users'));
+        if ($request->filled('search')) {
+            $search = $request->string('search')->toString();
+            $query->where(function ($sub) use ($search) {
+                $sub->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('role_id')) {
+            $query->where('role_id', $request->integer('role_id'));
+        }
+
+        if ($currentUser->hasRole(Role::SUPER_ADMIN) && $request->filled('state_id')) {
+            $query->where('state_id', $request->integer('state_id'));
+        }
+
+        if ($currentUser->hasRole(Role::SUPER_ADMIN) && $request->filled('partner_id')) {
+            $query->where('partner_id', $request->integer('partner_id'));
+        }
+
+        $users = $query->latest()->paginate(20)->withQueryString();
+        $roles = Role::orderBy('label')->get();
+        $states = \App\Models\State::orderBy('name')->get();
+        $partners = \App\Models\Partner::orderBy('name')->get();
+
+        return view('users.index', compact('users', 'roles', 'states', 'partners'));
     }
 
     public function create(): View

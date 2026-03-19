@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
 use App\Services\OutreachSessionService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -23,6 +24,11 @@ class OutreachSessionController extends Controller
     {
         $user  = Auth::user();
         $query = OutreachSession::with(['initiative', 'location.state', 'reportState', 'user']);
+        $canFilterByUser = $user->hasRole(Role::SUPER_ADMIN)
+            || $user->hasRole(Role::STATE_COORDINATOR)
+            || $user->hasRole(Role::INITIATIVE_ADMIN)
+            || $user->hasRole(Role::PARTNER_ADMIN);
+        $showReporterColumn = $canFilterByUser;
 
         // Role-based scoping
         if ($user->hasRole(Role::SUPER_ADMIN)) {
@@ -47,7 +53,7 @@ class OutreachSessionController extends Controller
                 $q->where('notes', 'like', "%{$search}%")
                     ->orWhereHas('location', fn ($lq) => $lq->where('name', 'like', "%{$search}%")->orWhere('address', 'like', "%{$search}%"))
                     ->orWhereHas('initiative', fn ($iq) => $iq->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
+                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"));
             });
         }
 
@@ -87,8 +93,8 @@ class OutreachSessionController extends Controller
         }
 
         // User filter (admins/coordinators only)
-        if ($request->filled('user_id') && $user->hasRole([Role::SUPER_ADMIN, Role::STATE_COORDINATOR, Role::INITIATIVE_ADMIN])) {
-            $query->where('user_id', $request->user_id);
+        if ($request->filled('user_id') && $canFilterByUser) {
+            $query->where('user_id', $request->integer('user_id'));
         }
 
         $totalCount = $query->count();
@@ -106,7 +112,17 @@ class OutreachSessionController extends Controller
 
         $users = $this->resolveUserDropdown($user);
 
-        return view('outreach.index', compact('sessions', 'initiatives', 'states', 'locations', 'savedFilters', 'users', 'totalCount'));
+        return view('outreach.index', compact(
+            'sessions',
+            'initiatives',
+            'states',
+            'locations',
+            'savedFilters',
+            'users',
+            'totalCount',
+            'canFilterByUser',
+            'showReporterColumn',
+        ));
     }
 
     public function selectInitiative(): View
@@ -158,6 +174,17 @@ class OutreachSessionController extends Controller
         return view('outreach.show', compact('outreach'));
     }
 
+    public function destroy(OutreachSession $outreach): RedirectResponse
+    {
+        $this->authorize('delete', $outreach);
+
+        $outreach->delete();
+
+        return redirect()
+            ->route('outreach.index')
+            ->with('success', 'Outreach report deleted successfully.');
+    }
+
     // ── Private helpers ────────────────────────────────────────────────────────
 
     private function resolveUserDropdown(User $user)
@@ -170,6 +197,7 @@ class OutreachSessionController extends Controller
             return User::whereIn('id', function ($sub) use ($user) {
                 $sub->from('outreach_sessions')
                     ->select('user_id')
+                    ->whereNull('deleted_at')
                     ->where('report_state_id', $user->state_id)
                     ->distinct();
             })->orderBy('name')->get();
@@ -177,8 +205,20 @@ class OutreachSessionController extends Controller
 
         if ($user->hasRole(Role::INITIATIVE_ADMIN)) {
             $ids = $user->accessibleInitiatives()->pluck('initiatives.id');
-            return User::whereHas('accessibleInitiatives', fn ($q) => $q->whereIn('initiatives.id', $ids))
+            return User::whereIn('id', function ($sub) use ($ids) {
+                $sub->from('outreach_sessions')
+                    ->select('user_id')
+                    ->whereNull('deleted_at')
+                    ->whereIn('initiative_id', $ids)
+                    ->distinct();
+            })
                 ->orderBy('name')->get();
+        }
+
+        if ($user->hasRole(Role::PARTNER_ADMIN) && $user->partner_id) {
+            return User::where('partner_id', $user->partner_id)
+                ->orderBy('name')
+                ->get();
         }
 
         return collect();

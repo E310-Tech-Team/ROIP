@@ -71,6 +71,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:60,60')
         ->name('outreach.sync-offline');
     Route::get('/outreach/history', [OutreachSessionController::class, 'index'])->name('outreach.index');
+    Route::delete('/outreach/{outreach}', [OutreachSessionController::class, 'destroy'])->name('outreach.destroy');
     Route::get('/outreach/{outreach}', [OutreachSessionController::class, 'show'])->name('outreach.show');
 
     // Analytics

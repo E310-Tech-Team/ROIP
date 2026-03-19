@@ -493,6 +493,7 @@ class AnalyticsController extends Controller
                 $sub->from('outreach_sessions')
                     ->join('locations', 'locations.id', '=', 'outreach_sessions.location_id')
                     ->select('outreach_sessions.user_id')
+                    ->whereNull('outreach_sessions.deleted_at')
                     ->whereRaw('COALESCE(outreach_sessions.report_state_id, locations.state_id) = ?', [$user->state_id])
                     ->distinct();
             });
@@ -503,7 +504,11 @@ class AnalyticsController extends Controller
                 return collect();
             }
             $q->whereIn('id', function ($sub) use ($initiativeIds) {
-                $sub->from('outreach_sessions')->select('user_id')->whereIn('initiative_id', $initiativeIds)->distinct();
+                $sub->from('outreach_sessions')
+                    ->select('user_id')
+                    ->whereNull('deleted_at')
+                    ->whereIn('initiative_id', $initiativeIds)
+                    ->distinct();
             });
         }
 
