@@ -51,7 +51,10 @@ class StateSeeder extends Seeder
         ];
 
         foreach ($states as $state) {
-            State::create($state);
+            // Idempotent: keyed on canonical state name. Re-running the seeder
+            // will refresh the code column on existing rows instead of inserting
+            // duplicates.
+            State::updateOrCreate(['name' => $state['name']], ['code' => $state['code']]);
         }
     }
 }

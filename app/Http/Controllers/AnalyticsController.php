@@ -19,14 +19,11 @@ class AnalyticsController extends Controller
 {
     public function index(Request $request): View
     {
-        $user = $request->user();
+        // Gate-based authorization keeps the role list in one place
+        // (AppServiceProvider) rather than repeated across controllers.
+        $this->authorize('view-analytics');
 
-        if (
-            !$user ||
-            !($user->hasRole(Role::SUPER_ADMIN) || $user->hasRole(Role::STATE_COORDINATOR) || $user->hasRole(Role::INITIATIVE_ADMIN) || $user->hasRole(Role::PARTNER_ADMIN))
-        ) {
-            abort(403, 'Unauthorized access to analytics.');
-        }
+        $user = $request->user();
 
         $filters = OutreachAnalyticsQuery::filtersFromRequest($request);
         [$startDate, $endDate] = $this->parseDateRange($request);
@@ -177,19 +174,25 @@ class AnalyticsController extends Controller
 
     private function timeSeries($q, string $grain): array
     {
-        $rows = $q->select([
-                'outreach_sessions.created_at',
-                'outreach_sessions.attendance',
-                'outreach_sessions.souls_saved',
-                'outreach_sessions.rededications',
-            ])
-            ->orderBy('outreach_sessions.created_at')
+        // SQL groups by DATE(created_at), collapsing millions of rows down to
+        // at most ~one row per day. Day buckets are then aggregated up into
+        // week/month buckets in PHP using the same iso-week semantics as
+        // before, so the public output shape is unchanged.
+        $dailyRows = $q->selectRaw('
+                DATE(outreach_sessions.created_at) as day,
+                COUNT(outreach_sessions.id) as sessions,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls,
+                COALESCE(SUM(outreach_sessions.rededications), 0) as rededications
+            ')
+            ->groupBy('day')
+            ->orderBy('day')
             ->get();
 
         $buckets = [];
 
-        foreach ($rows as $row) {
-            $timestamp = CarbonImmutable::parse($row->created_at);
+        foreach ($dailyRows as $row) {
+            $timestamp = CarbonImmutable::parse($row->day);
             $bucket = match ($grain) {
                 'day' => $timestamp->format('Y-m-d'),
                 'week' => sprintf('%s-W%02d', $timestamp->isoWeekYear(), $timestamp->isoWeek()),
@@ -207,9 +210,9 @@ class AnalyticsController extends Controller
                 ];
             }
 
-            $buckets[$bucket]['sessions']++;
+            $buckets[$bucket]['sessions'] += (int) $row->sessions;
             $buckets[$bucket]['attendance'] += (int) $row->attendance;
-            $buckets[$bucket]['souls'] += (int) $row->souls_saved;
+            $buckets[$bucket]['souls'] += (int) $row->souls;
             $buckets[$bucket]['rededications'] += (int) $row->rededications;
         }
 

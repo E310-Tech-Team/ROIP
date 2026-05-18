@@ -21,6 +21,8 @@ class ReportController extends Controller
 {
     public function index(Request $request)
     {
+        $this->authorize('view-reports');
+
         $user = Auth::user();
         $query = $this->buildQuery($request, $user);
         $filterOptions = $this->buildFilterOptions($request, $user);
@@ -51,11 +53,15 @@ class ReportController extends Controller
 
     public function exportPdf(Request $request)
     {
+        $this->authorize('view-reports');
+
         return $this->queueExport($request, 'pdf');
     }
 
     public function exportCsv(Request $request)
     {
+        $this->authorize('view-reports');
+
         return $this->queueExport($request, 'csv');
     }
 
@@ -85,6 +91,8 @@ class ReportController extends Controller
 
     public function showInitiative(Request $request, int $id)
     {
+        $this->authorize('view-reports');
+
         $initiative = Initiative::findOrFail($id);
         $user = Auth::user();
 
@@ -125,11 +133,34 @@ class ReportController extends Controller
 
     private function canViewInitiative($user, $initiative)
     {
-        if ($user->hasRole(Role::SUPER_ADMIN)) return true;
-        if ($user->hasRole(Role::INITIATIVE_ADMIN)) {
-            return $user->accessibleInitiatives->contains($initiative->id);
+        if ($user->hasRole(Role::SUPER_ADMIN)) {
+            return true;
         }
-        return true;
+
+        if ($user->hasRole(Role::INITIATIVE_ADMIN)) {
+            return $user->accessibleInitiatives()
+                ->where('initiatives.id', $initiative->id)
+                ->exists();
+        }
+
+        if ($user->hasRole(Role::STATE_COORDINATOR)) {
+            // State coordinators can see any initiative report; rows are still
+            // scoped to their state via buildQuery() before aggregates run.
+            return $user->state_id !== null;
+        }
+
+        if ($user->hasRole(Role::PARTNER_ADMIN)) {
+            return $user->partner_id !== null;
+        }
+
+        if ($user->hasRole(Role::LIGHT_BEARER)) {
+            // A Light Bearer can view any initiative they have ever reported on.
+            return $user->outreachSessions()
+                ->where('initiative_id', $initiative->id)
+                ->exists();
+        }
+
+        return false;
     }
 
     private function buildQuery(Request $request, $user, bool $applyRegistrationFilters = true)
@@ -211,49 +242,48 @@ class ReportController extends Controller
             $baseQuery->where('initiative_id', $initiativeId);
         }
 
+        // Pull all filter dimensions for the relevant users in ONE pass over
+        // the users table instead of issuing six separate SELECT DISTINCT
+        // queries against the same row set.
         $userIds = (clone $baseQuery)
             ->whereNotNull('user_id')
             ->distinct()
             ->pluck('user_id');
 
-        $states = User::query()
+        $users = User::query()
             ->whereIn('id', $userIds)
-            ->whereNotNull('state_of_residence')
-            ->where('state_of_residence', '<>', '')
-            ->select('state_of_residence')
-            ->distinct()
-            ->orderBy('state_of_residence')
-            ->pluck('state_of_residence');
+            ->select([
+                'state_of_residence',
+                'account_type',
+                'denomination',
+                'rccg_region_id',
+                'rccg_province_id',
+            ])
+            ->get();
 
-        $accountTypes = User::query()
-            ->whereIn('id', $userIds)
-            ->whereNotNull('account_type')
-            ->where('account_type', '<>', '')
-            ->select('account_type')
-            ->distinct()
-            ->orderBy('account_type')
-            ->pluck('account_type');
+        $states = $users
+            ->pluck('state_of_residence')
+            ->filter(fn ($v) => is_string($v) && $v !== '')
+            ->unique()
+            ->sort()
+            ->values();
 
-        $denominations = User::query()
-            ->whereIn('id', $userIds)
-            ->whereNotNull('denomination')
-            ->where('denomination', '<>', '')
-            ->select('denomination')
-            ->distinct()
-            ->orderBy('denomination')
-            ->pluck('denomination');
+        $accountTypes = $users
+            ->pluck('account_type')
+            ->filter(fn ($v) => is_string($v) && $v !== '')
+            ->unique()
+            ->sort()
+            ->values();
 
-        $regionIds = User::query()
-            ->whereIn('id', $userIds)
-            ->whereNotNull('rccg_region_id')
-            ->pluck('rccg_region_id')
-            ->unique();
+        $denominations = $users
+            ->pluck('denomination')
+            ->filter(fn ($v) => is_string($v) && $v !== '')
+            ->unique()
+            ->sort()
+            ->values();
 
-        $provinceIds = User::query()
-            ->whereIn('id', $userIds)
-            ->whereNotNull('rccg_province_id')
-            ->pluck('rccg_province_id')
-            ->unique();
+        $regionIds = $users->pluck('rccg_region_id')->filter()->unique()->values();
+        $provinceIds = $users->pluck('rccg_province_id')->filter()->unique()->values();
 
         $regions = RccgRegion::query()
             ->whereIn('id', $regionIds)
@@ -279,17 +309,24 @@ class ReportController extends Controller
 
     private function buildMonthlyTrend($query): Collection
     {
-        $rows = $query
-            ->select(['outreach_sessions.created_at', 'outreach_sessions.attendance', 'outreach_sessions.souls_saved'])
-            ->orderBy('outreach_sessions.created_at')
+        // Aggregate daily rollups in SQL, then group the small day-buckets by
+        // month in PHP. This avoids loading every outreach row into memory.
+        $dailyRows = $query
+            ->selectRaw('
+                DATE(outreach_sessions.created_at) as day,
+                COALESCE(SUM(outreach_sessions.attendance), 0) as attendance,
+                COALESCE(SUM(outreach_sessions.souls_saved), 0) as souls
+            ')
+            ->groupBy('day')
+            ->orderBy('day')
             ->get();
 
-        return $rows
-            ->groupBy(fn ($row) => CarbonImmutable::parse($row->created_at)->format('Y-m'))
+        return $dailyRows
+            ->groupBy(fn ($row) => CarbonImmutable::parse($row->day)->format('Y-m'))
             ->map(fn ($group, $month) => [
                 'month' => $month,
                 'attendance' => (int) $group->sum('attendance'),
-                'souls' => (int) $group->sum('souls_saved'),
+                'souls' => (int) $group->sum('souls'),
             ])
             ->values();
     }

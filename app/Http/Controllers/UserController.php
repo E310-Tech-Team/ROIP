@@ -7,8 +7,9 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\View\View;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
+use Illuminate\View\View;
 
 class UserController extends Controller
 {
@@ -71,24 +72,24 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
 
+        $currentUser = Auth::user();
+        $assignableRoleIds = $this->assignableRoleIds($currentUser);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'role_id' => ['required', 'exists:roles,id'],
+            'role_id' => ['required', Rule::in($assignableRoleIds)],
             'state_id' => ['nullable', 'exists:states,id'],
             'partner_id' => ['nullable', 'exists:partners,id'],
             'initiative_ids' => ['nullable', 'array'],
             'initiative_ids.*' => ['exists:initiatives,id'],
         ]);
 
-        $currentUser = Auth::user();
-
-        // Enforce state/partner scope on creation
+        // Enforce state/partner scope on creation. Role is already constrained
+        // to the actor's allowed roles via the validation rule above.
         if ($currentUser->hasRole(Role::STATE_COORDINATOR)) {
             $validated['state_id'] = $currentUser->state_id;
-            // Force role to Light Bearer if they try to create something else? 
-            // Simplified: Trust the UI or add validation rule
         } elseif ($currentUser->hasRole(Role::PARTNER_ADMIN)) {
             $validated['partner_id'] = $currentUser->partner_id;
         }
@@ -124,19 +125,28 @@ class UserController extends Controller
     {
         $this->authorize('update', $user);
 
+        $currentUser = Auth::user();
+        $assignableRoleIds = $this->assignableRoleIds($currentUser);
+
+        // The target user's current role must remain assignable to the actor
+        // so a coordinator cannot edit a Super Admin even via the update form.
+        abort_unless(
+            in_array((int) $user->role_id, $assignableRoleIds, true),
+            403,
+            'You may not edit a user with an elevated role.'
+        );
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email,'.$user->id],
-            'role_id' => ['required', 'exists:roles,id'],
+            'role_id' => ['required', Rule::in($assignableRoleIds)],
             'state_id' => ['nullable', 'exists:states,id'],
             'partner_id' => ['nullable', 'exists:partners,id'],
             'initiative_ids' => ['nullable', 'array'],
             'initiative_ids.*' => ['exists:initiatives,id'],
         ]);
 
-        $currentUser = Auth::user();
-
-        // Enforce state/partner scope on update
+        // Enforce state/partner scope on update. Role is constrained above.
         if ($currentUser->hasRole(Role::STATE_COORDINATOR)) {
             $validated['state_id'] = $currentUser->state_id;
         } elseif ($currentUser->hasRole(Role::PARTNER_ADMIN)) {
@@ -159,5 +169,23 @@ class UserController extends Controller
         }
 
         return redirect()->route('users.index')->with('success', 'User updated successfully.');
+    }
+
+    /**
+     * Returns the role IDs that the actor is permitted to assign.
+     * Super Admin can assign any role. All other authorised actors can only
+     * assign Light Bearer.
+     *
+     * @return array<int, int>
+     */
+    private function assignableRoleIds(User $actor): array
+    {
+        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+            return Role::query()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        $lightBearerRoleId = (int) Role::where('name', Role::LIGHT_BEARER)->value('id');
+
+        return $lightBearerRoleId > 0 ? [$lightBearerRoleId] : [];
     }
 }

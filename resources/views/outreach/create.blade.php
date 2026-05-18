@@ -22,6 +22,14 @@
                     }">
                         @csrf
 
+                        {{-- Per-submission idempotency key — guards against
+                             double-clicks and accidental retries. --}}
+                        <input
+                            type="hidden"
+                            name="idempotency_key"
+                            value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}"
+                        >
+
                         {{-- Validation Errors --}}
                         @if ($errors->any())
                             <div class="mb-4 p-4 text-red-700 bg-red-100 rounded-lg">

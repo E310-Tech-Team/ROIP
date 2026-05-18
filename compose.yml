@@ -26,7 +26,9 @@ services:
       context: .
       dockerfile: Dockerfile
     user: "33:33"
-    command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=90", "--no-interaction"]
+    # --timeout must exceed the longest per-job timeout: GenerateReportExport
+    # is 300s and RunDatabaseBackup is 600s, so allow 660s with buffer.
+    command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=660", "--no-interaction"]
     env_file:
       - .env
     environment:

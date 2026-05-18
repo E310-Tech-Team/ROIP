@@ -44,9 +44,16 @@ class StatsController extends Controller
     {
         $stateId = $user->state_id;
         return Cache::remember("dashboard_stats_state_{$stateId}", 600, function () use ($stateId) {
+            $reportedInState = fn ($q) => $q
+                ->where('outreach_sessions.report_state_id', $stateId)
+                ->orWhere(function ($q) use ($stateId) {
+                    $q->whereNull('outreach_sessions.report_state_id')
+                        ->whereHas('location', fn ($lq) => $lq->where('state_id', $stateId));
+                });
+
             return [
-                'total_souls' => OutreachSession::whereHas('location', fn($q) => $q->where('state_id', $stateId))->sum('souls_saved'),
-                'total_outreaches' => OutreachSession::whereHas('location', fn($q) => $q->where('state_id', $stateId))->count(),
+                'total_souls' => OutreachSession::where($reportedInState)->sum('souls_saved'),
+                'total_outreaches' => OutreachSession::where($reportedInState)->count(),
                 'active_lbs' => User::where('state_id', $stateId)->whereHas('role', fn($q) => $q->where('name', Role::LIGHT_BEARER))->count(),
             ];
         });

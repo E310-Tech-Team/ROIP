@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\MysqlClientCredentials;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -38,22 +39,20 @@ class BackupDatabase extends Command
         $filename = "backup_{$type}_{$timestamp}.sql.gz";
         $dest     = "{$backupDir}/{$filename}";
 
-        $host     = escapeshellarg($config['host'] ?? '127.0.0.1');
-        $port     = escapeshellarg($config['port'] ?? '3306');
-        $database = escapeshellarg($config['database']);
-        $username = escapeshellarg($config['username']);
-        $password = $config['password'] ?? '';
+        $credentials = MysqlClientCredentials::fromConfig($config);
 
-        // Build mysqldump command; pipe through gzip for compression
-        $passwordFlag = $password !== ''
-            ? '-p' . escapeshellarg($password)
-            : '';
+        try {
+            // Credentials live in a 0600 defaults file; we never pass -pPASSWORD
+            // on the command line where it would show up in process listings.
+            $cmd = 'mysqldump '.$credentials->flag()
+                 . ' --single-transaction --routines --triggers '
+                 . escapeshellarg($config['database'])
+                 . ' | gzip > '.escapeshellarg($dest);
 
-        $cmd = "mysqldump --single-transaction --routines --triggers "
-             . "-h {$host} -P {$port} -u {$username} {$passwordFlag} "
-             . "{$database} | gzip > " . escapeshellarg($dest);
-
-        exec($cmd, $output, $exitCode);
+            exec($cmd, $output, $exitCode);
+        } finally {
+            $credentials->delete();
+        }
 
         if ($exitCode !== 0 || ! file_exists($dest)) {
             $this->error('❌ MySQL backup failed! Check that mysqldump is installed on your server.');

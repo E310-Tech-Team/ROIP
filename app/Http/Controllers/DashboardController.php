@@ -19,7 +19,7 @@ class DashboardController extends Controller
         if ($user->hasRole(Role::SUPER_ADMIN)) {
             return $this->superAdminDashboard();
         } elseif ($user->hasRole(Role::PARTNER_ADMIN)) {
-            return $this->superAdminDashboard();
+            return $this->partnerAdminDashboard($user);
         } elseif ($user->hasRole(Role::STATE_COORDINATOR)) {
             return $this->stateCoordinatorDashboard($user);
         } elseif ($user->hasRole(Role::INITIATIVE_ADMIN)) {
@@ -59,10 +59,19 @@ class DashboardController extends Controller
         $stateId = $user->state_id;
         $cacheKey = "dashboard_stats_state_{$stateId}";
 
-        $stats = \Illuminate\Support\Facades\Cache::remember($cacheKey, 600, function () use ($stateId) {
+        // Scope every state-coordinator query by the *reported* state, falling
+        // back to the location's state for legacy rows without report_state_id.
+        $reportedInState = fn ($q) => $q
+            ->where('outreach_sessions.report_state_id', $stateId)
+            ->orWhere(function ($q) use ($stateId) {
+                $q->whereNull('outreach_sessions.report_state_id')
+                    ->whereHas('location', fn ($lq) => $lq->where('state_id', $stateId));
+            });
+
+        $stats = \Illuminate\Support\Facades\Cache::remember($cacheKey, 600, function () use ($stateId, $reportedInState) {
             return [
-                'total_souls' => OutreachSession::whereHas('location', fn($q) => $q->where('state_id', $stateId))->sum('souls_saved'),
-                'total_outreaches' => OutreachSession::whereHas('location', fn($q) => $q->where('state_id', $stateId))->count(),
+                'total_souls' => OutreachSession::where($reportedInState)->sum('souls_saved'),
+                'total_outreaches' => OutreachSession::where($reportedInState)->count(),
                 'active_lbs' => User::where('state_id', $stateId)->whereHas('role', fn($q) => $q->where('name', Role::LIGHT_BEARER))->count(),
             ];
         });
@@ -77,7 +86,7 @@ class DashboardController extends Controller
                 ->get();
         });
 
-        $recent_outreaches = OutreachSession::whereHas('location', fn($q) => $q->where('state_id', $stateId))
+        $recent_outreaches = OutreachSession::where($reportedInState)
             ->with('user', 'initiative', 'location')
             ->latest()
             ->limit(5)
@@ -117,9 +126,23 @@ class DashboardController extends Controller
         return view('dashboard.initiative_admin', compact('stats', 'initiative_performance', 'recent_outreaches'));
     }
 
-    private function ngoAdminDashboard($user)
+    private function partnerAdminDashboard($user)
     {
         $partnerId = $user->partner_id;
+
+        if (!$partnerId) {
+            $stats = [
+                'total_souls' => 0,
+                'total_outreaches' => 0,
+                'active_members' => 0,
+            ];
+
+            return view('dashboard.ngo_admin', [
+                'stats' => $stats,
+                'leaderboard' => collect(),
+                'recent_outreaches' => collect(),
+            ]);
+        }
 
         $stats = \Illuminate\Support\Facades\Cache::remember("dashboard_stats_partner_{$partnerId}", 600, function () use ($partnerId) {
             return [

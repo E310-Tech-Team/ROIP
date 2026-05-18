@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Initiative;
 use App\Models\Location;
 use App\Models\State;
+use App\Support\MysqlClientCredentials;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
@@ -17,7 +18,7 @@ class DataManagementController extends Controller
 {
     public function index()
     {
-        $this->authorize('viewAny', User::class); // Only admins
+        $this->authorize('manage-data');
         
         // Get backup files
         $backups = $this->getBackupFiles();
@@ -36,8 +37,9 @@ class DataManagementController extends Controller
 
     public function exportAll(Request $request)
     {
-        $this->authorize('viewAny', User::class);
-        
+        $this->authorize('manage-data');
+
+
         $format = $request->input('format', 'csv'); // csv or sql
         $timestamp = Carbon::now()->format('Y-m-d_H-i-s');
         
@@ -50,169 +52,225 @@ class DataManagementController extends Controller
 
     private function exportAllCSV($timestamp)
     {
-        $zipPath = storage_path("app/exports/export_all_{$timestamp}.zip");
-        
-        // Ensure export directory exists
-        if (!file_exists(storage_path('app/exports'))) {
-            mkdir(storage_path('app/exports'), 0755, true);
+        $exportsDir = storage_path('app/exports');
+        if (!file_exists($exportsDir)) {
+            mkdir($exportsDir, 0755, true);
         }
-        
-        $zip = new ZipArchive();
-        if ($zip->open($zipPath, ZipArchive::CREATE) !== TRUE) {
-            return back()->with('error', 'Could not create export file');
+
+        $zipPath = "{$exportsDir}/export_all_{$timestamp}.zip";
+
+        // Each per-table CSV is streamed to its own tempfile so we never
+        // hold an entire table in PHP memory. The tempfiles are added to
+        // the ZIP via addFile() and cleaned up after close().
+        $tempFiles = [];
+
+        try {
+            $tempFiles['outreach_sessions.csv'] = $this->streamOutreachSessionsCsv();
+            $tempFiles['users.csv'] = $this->streamUsersCsv();
+            $tempFiles['initiatives.csv'] = $this->streamInitiativesCsv();
+            $tempFiles['locations.csv'] = $this->streamLocationsCsv();
+            $tempFiles['states.csv'] = $this->streamStatesCsv();
+
+            $zip = new ZipArchive();
+            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== TRUE) {
+                return back()->with('error', 'Could not create export file');
+            }
+
+            foreach ($tempFiles as $name => $path) {
+                $zip->addFile($path, $name);
+            }
+            $zip->addFromString('README.txt', $this->generateReadme());
+
+            $zip->close();
+        } catch (\Throwable $e) {
+            foreach ($tempFiles as $path) {
+                if (is_string($path) && is_file($path)) {
+                    @unlink($path);
+                }
+            }
+            throw $e;
         }
-        
-        // Export each table
-        $this->addCSVToZip($zip, 'outreach_sessions.csv', $this->exportOutreachSessionsCSV());
-        $this->addCSVToZip($zip, 'users.csv', $this->exportUsersCSV());
-        $this->addCSVToZip($zip, 'initiatives.csv', $this->exportInitiativesCSV());
-        $this->addCSVToZip($zip, 'locations.csv', $this->exportLocationsCSV());
-        $this->addCSVToZip($zip, 'states.csv', $this->exportStatesCSV());
-        
-        // Add README
-        $readme = $this->generateReadme();
-        $zip->addFromString('README.txt', $readme);
-        
-        $zip->close();
-        
-        return Response::download($zipPath, "light_bearers_hub_export_{$timestamp}.zip")->deleteFileAfterSend(true);
+
+        // Per-table tempfiles were copied into the ZIP; clean them up. Laravel
+        // will delete the ZIP itself after streaming because of deleteFileAfterSend().
+        foreach ($tempFiles as $path) {
+            if (is_string($path) && is_file($path)) {
+                @unlink($path);
+            }
+        }
+
+        return Response::download($zipPath, "light_bearers_hub_export_{$timestamp}.zip")
+            ->deleteFileAfterSend(true);
     }
 
-    private function exportOutreachSessionsCSV()
+    private function streamOutreachSessionsCsv(): string
     {
-        $sessions = OutreachSession::with([
-            'user.rccgRegion',
-            'user.rccgProvince',
-            'initiative',
-            'location.state',
-            'reportState',
-        ])->get();
-        
-        $csv = "ID,User Name,User Email,User Phone,User RCCG Member,User RCCG Region,User RCCG Province,User Account Type,User Denomination,User Organization Name,User Organization Website,User Organization Social,User State Of Residence,User Address,Initiative,Location,State,Souls Saved,Attendance,Rededications,Date,Notes,Created At\n";
-        
-        foreach ($sessions as $session) {
-            $csv .= implode(',', [
-                $session->id,
-                '"' . str_replace('"', '""', $session->user->name ?? '') . '"',
-                '"' . ($session->user->email ?? '') . '"',
-                '"' . ($session->user->phone ?? '') . '"',
-                '"' . ((($session->user?->is_rccg_member ?? false) ? 'Yes' : 'No')) . '"',
-                '"' . str_replace('"', '""', $session->user?->rccgRegion?->name ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user?->rccgProvince?->name ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user->account_type ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user->denomination ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user->organization_name ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user->organization_website ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user->organization_social ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user->state_of_residence ?? '') . '"',
-                '"' . str_replace('"', '""', $session->user->address ?? '') . '"',
-                '"' . str_replace('"', '""', $session->initiative->name ?? '') . '"',
-                '"' . str_replace('"', '""', $session->location->name ?? '') . '"',
-                '"' . str_replace('"', '""', $session->reportState?->name ?? $session->location?->state?->name ?? '') . '"',
-                $session->souls_saved ?? 0,
-                $session->attendance ?? 0,
-                $session->rededications ?? 0,
-                '"' . $session->created_at->format('Y-m-d') . '"',
-                '"' . str_replace('"', '""', $session->notes ?? '') . '"',
-                '"' . $session->created_at->toDateTimeString() . '"'
-            ]) . "\n";
-        }
-        
-        return $csv;
+        return $this->writeCsv(function ($file) {
+            fputcsv($file, [
+                'ID', 'User Name', 'User Email', 'User Phone', 'User RCCG Member',
+                'User RCCG Region', 'User RCCG Province', 'User Account Type',
+                'User Denomination', 'User Organization Name', 'User Organization Website',
+                'User Organization Social', 'User State Of Residence', 'User Address',
+                'Initiative', 'Location', 'State', 'Souls Saved', 'Attendance',
+                'Rededications', 'Date', 'Notes', 'Created At',
+            ]);
+
+            OutreachSession::with([
+                'user.rccgRegion', 'user.rccgProvince',
+                'initiative', 'location.state', 'reportState',
+            ])
+                ->orderBy('id')
+                ->chunk(200, function ($sessions) use ($file) {
+                    foreach ($sessions as $session) {
+                        fputcsv($file, [
+                            $session->id,
+                            $session->user->name ?? '',
+                            $session->user->email ?? '',
+                            $session->user->phone ?? '',
+                            ($session->user?->is_rccg_member ?? false) ? 'Yes' : 'No',
+                            $session->user?->rccgRegion?->name ?? '',
+                            $session->user?->rccgProvince?->name ?? '',
+                            $session->user->account_type ?? '',
+                            $session->user->denomination ?? '',
+                            $session->user->organization_name ?? '',
+                            $session->user->organization_website ?? '',
+                            $session->user->organization_social ?? '',
+                            $session->user->state_of_residence ?? '',
+                            $session->user->address ?? '',
+                            $session->initiative->name ?? '',
+                            $session->location->name ?? '',
+                            $session->reportState?->name ?? $session->location?->state?->name ?? '',
+                            $session->souls_saved ?? 0,
+                            $session->attendance ?? 0,
+                            $session->rededications ?? 0,
+                            optional($session->created_at)->format('Y-m-d') ?? '',
+                            $session->notes ?? '',
+                            optional($session->created_at)->toDateTimeString() ?? '',
+                        ]);
+                    }
+                });
+        });
     }
 
-    private function exportUsersCSV()
+    private function streamUsersCsv(): string
     {
-        $users = User::with(['role', 'state', 'rccgRegion', 'rccgProvince'])->get();
-        
-        $csv = "ID,Name,Email,Phone,Account Type,RCCG Member,RCCG Region,RCCG Province,Denomination,Organization Name,Organization Website,Organization Social,State Of Residence,Address,Role,Coordinator State,Email Verified,Created At\n";
-        
-        foreach ($users as $user) {
-            $csv .= implode(',', [
-                $user->id,
-                '"' . str_replace('"', '""', $user->name) . '"',
-                '"' . $user->email . '"',
-                '"' . ($user->phone ?? '') . '"',
-                '"' . ($user->account_type ?? '') . '"',
-                '"' . (($user->is_rccg_member ?? false) ? 'Yes' : 'No') . '"',
-                '"' . str_replace('"', '""', $user->rccgRegion?->name ?? '') . '"',
-                '"' . str_replace('"', '""', $user->rccgProvince?->name ?? '') . '"',
-                '"' . str_replace('"', '""', $user->denomination ?? '') . '"',
-                '"' . str_replace('"', '""', $user->organization_name ?? '') . '"',
-                '"' . str_replace('"', '""', $user->organization_website ?? '') . '"',
-                '"' . str_replace('"', '""', $user->organization_social ?? '') . '"',
-                '"' . str_replace('"', '""', $user->state_of_residence ?? '') . '"',
-                '"' . str_replace('"', '""', $user->address ?? '') . '"',
-                '"' . ($user->role->name ?? 'N/A') . '"',
-                '"' . ($user->state->name ?? 'N/A') . '"',
-                $user->email_verified_at ? 'Yes' : 'No',
-                '"' . $user->created_at->toDateTimeString() . '"'
-            ]) . "\n";
-        }
-        
-        return $csv;
+        return $this->writeCsv(function ($file) {
+            fputcsv($file, [
+                'ID', 'Name', 'Email', 'Phone', 'Account Type', 'RCCG Member',
+                'RCCG Region', 'RCCG Province', 'Denomination', 'Organization Name',
+                'Organization Website', 'Organization Social', 'State Of Residence',
+                'Address', 'Role', 'Coordinator State', 'Email Verified', 'Created At',
+            ]);
+
+            User::with(['role', 'state', 'rccgRegion', 'rccgProvince'])
+                ->orderBy('id')
+                ->chunk(200, function ($users) use ($file) {
+                    foreach ($users as $user) {
+                        fputcsv($file, [
+                            $user->id,
+                            $user->name,
+                            $user->email,
+                            $user->phone ?? '',
+                            $user->account_type ?? '',
+                            ($user->is_rccg_member ?? false) ? 'Yes' : 'No',
+                            $user->rccgRegion?->name ?? '',
+                            $user->rccgProvince?->name ?? '',
+                            $user->denomination ?? '',
+                            $user->organization_name ?? '',
+                            $user->organization_website ?? '',
+                            $user->organization_social ?? '',
+                            $user->state_of_residence ?? '',
+                            $user->address ?? '',
+                            $user->role->name ?? 'N/A',
+                            $user->state->name ?? 'N/A',
+                            $user->email_verified_at ? 'Yes' : 'No',
+                            optional($user->created_at)->toDateTimeString() ?? '',
+                        ]);
+                    }
+                });
+        });
     }
 
-    private function exportInitiativesCSV()
+    private function streamInitiativesCsv(): string
     {
-        $initiatives = Initiative::all();
-        
-        $csv = "ID,Name,Description,Active,Created At\n";
-        
-        foreach ($initiatives as $initiative) {
-            $csv .= implode(',', [
-                $initiative->id,
-                '"' . str_replace('"', '""', $initiative->name) . '"',
-                '"' . str_replace('"', '""', $initiative->description ?? '') . '"',
-                $initiative->is_active ? 'Yes' : 'No',
-                '"' . $initiative->created_at->toDateTimeString() . '"'
-            ]) . "\n";
-        }
-        
-        return $csv;
+        return $this->writeCsv(function ($file) {
+            fputcsv($file, ['ID', 'Name', 'Description', 'Active', 'Created At']);
+
+            Initiative::query()->orderBy('id')->chunk(200, function ($initiatives) use ($file) {
+                foreach ($initiatives as $initiative) {
+                    fputcsv($file, [
+                        $initiative->id,
+                        $initiative->name,
+                        $initiative->description ?? '',
+                        $initiative->is_active ? 'Yes' : 'No',
+                        optional($initiative->created_at)->toDateTimeString() ?? '',
+                    ]);
+                }
+            });
+        });
     }
 
-    private function exportLocationsCSV()
+    private function streamLocationsCsv(): string
     {
-        $locations = Location::with('state')->get();
-        
-        $csv = "ID,Name,State,Address,Type,Created At\n";
-        
-        foreach ($locations as $location) {
-            $csv .= implode(',', [
-                $location->id,
-                '"' . str_replace('"', '""', $location->name) . '"',
-                '"' . ($location->state->name ?? '') . '"',
-                '"' . str_replace('"', '""', $location->address ?? '') . '"',
-                '"' . ($location->type ?? '') . '"',
-                '"' . $location->created_at->toDateTimeString() . '"'
-            ]) . "\n";
-        }
-        
-        return $csv;
+        return $this->writeCsv(function ($file) {
+            fputcsv($file, ['ID', 'Name', 'State', 'Address', 'Type', 'Created At']);
+
+            Location::with('state')->orderBy('id')->chunk(200, function ($locations) use ($file) {
+                foreach ($locations as $location) {
+                    fputcsv($file, [
+                        $location->id,
+                        $location->name,
+                        $location->state->name ?? '',
+                        $location->address ?? '',
+                        $location->type ?? '',
+                        optional($location->created_at)->toDateTimeString() ?? '',
+                    ]);
+                }
+            });
+        });
     }
 
-    private function exportStatesCSV()
+    private function streamStatesCsv(): string
     {
-        $states = State::all();
-        
-        $csv = "ID,Name,Code,Created At\n";
-        
-        foreach ($states as $state) {
-            $csv .= implode(',', [
-                $state->id,
-                '"' . str_replace('"', '""', $state->name) . '"',
-                '"' . ($state->code ?? '') . '"',
-                '"' . $state->created_at->toDateTimeString() . '"'
-            ]) . "\n";
-        }
-        
-        return $csv;
+        return $this->writeCsv(function ($file) {
+            fputcsv($file, ['ID', 'Name', 'Code', 'Created At']);
+
+            State::query()->orderBy('id')->chunk(200, function ($states) use ($file) {
+                foreach ($states as $state) {
+                    fputcsv($file, [
+                        $state->id,
+                        $state->name,
+                        $state->code ?? '',
+                        optional($state->created_at)->toDateTimeString() ?? '',
+                    ]);
+                }
+            });
+        });
     }
 
-    private function addCSVToZip($zip, $filename, $content)
+    /**
+     * Write CSV rows to a temp file via the supplied callback and return its path.
+     */
+    private function writeCsv(\Closure $writer): string
     {
-        $zip->addFromString($filename, $content);
+        $path = tempnam(sys_get_temp_dir(), 'roip_export_');
+        if ($path === false) {
+            throw new \RuntimeException('Unable to allocate temporary CSV export file.');
+        }
+
+        $file = fopen($path, 'wb');
+        if ($file === false) {
+            @unlink($path);
+            throw new \RuntimeException('Unable to open temporary CSV export file for writing.');
+        }
+
+        try {
+            $writer($file);
+        } finally {
+            fclose($file);
+        }
+
+        return $path;
     }
 
     private function exportDatabase($timestamp)
@@ -234,15 +292,18 @@ class DataManagementController extends Controller
             mkdir(dirname($tmpFile), 0755, true);
         }
 
-        $host     = escapeshellarg($config['host'] ?? '127.0.0.1');
-        $port     = escapeshellarg($config['port'] ?? '3306');
-        $database = escapeshellarg($config['database']);
-        $username = escapeshellarg($config['username']);
-        $password = $config['password'] ?? '';
-        $pwFlag   = $password !== '' ? '-p' . escapeshellarg($password) : '';
+        $credentials = MysqlClientCredentials::fromConfig($config);
 
-        $cmd = "mysqldump --single-transaction -h {$host} -P {$port} -u {$username} {$pwFlag} {$database} | gzip > " . escapeshellarg($tmpFile);
-        exec($cmd, $output, $exitCode);
+        try {
+            $cmd = 'mysqldump '.$credentials->flag()
+                 . ' --single-transaction '
+                 . escapeshellarg($config['database'])
+                 . ' | gzip > '.escapeshellarg($tmpFile);
+
+            exec($cmd, $output, $exitCode);
+        } finally {
+            $credentials->delete();
+        }
 
         if ($exitCode !== 0 || ! file_exists($tmpFile)) {
             return back()->with('error', 'Database export failed. Ensure mysqldump is installed.');
@@ -253,8 +314,9 @@ class DataManagementController extends Controller
 
     public function downloadBackup($filename)
     {
-        $this->authorize('viewAny', User::class);
-        
+        $this->authorize('manage-data');
+
+
         $path = storage_path('app/backups/' . $filename);
         
         if (!file_exists($path)) {
@@ -266,11 +328,14 @@ class DataManagementController extends Controller
 
     public function manualBackup()
     {
-        $this->authorize('viewAny', User::class);
-        
-        \Artisan::call('backup:database', ['--type' => 'manual']);
-        
-        return back()->with('success', 'Manual backup created successfully!');
+        $this->authorize('manage-data');
+
+        // Backups can take minutes on a real dataset. Dispatch to the queue so
+        // the request returns immediately and the operator isn't holding open
+        // a PHP-FPM worker. The scheduled command path is unchanged.
+        \App\Jobs\RunDatabaseBackup::dispatch('manual');
+
+        return back()->with('success', 'Manual backup started. It will appear in the backups list once complete.');
     }
 
     private function getBackupFiles()

@@ -16,14 +16,14 @@ class DataImportController extends Controller
 {
     public function index()
     {
-        $this->authorize('viewAny', User::class);
+        $this->authorize('manage-data');
         
         return view('data-management.import');
     }
 
     public function upload(Request $request)
     {
-        $this->authorize('viewAny', User::class);
+        $this->authorize('manage-data');
         
         $request->validate([
             'import_file' => 'required|file|mimes:csv,txt|max:10240', // 10MB max
@@ -48,7 +48,7 @@ class DataImportController extends Controller
 
     public function preview()
     {
-        $this->authorize('viewAny', User::class);
+        $this->authorize('manage-data');
         
         $data = session('import_data');
         $type = session('import_type');
@@ -65,7 +65,7 @@ class DataImportController extends Controller
 
     public function execute(Request $request)
     {
-        $this->authorize('viewAny', User::class);
+        $this->authorize('manage-data');
         
         $data = session('import_data');
         $type = session('import_type');
