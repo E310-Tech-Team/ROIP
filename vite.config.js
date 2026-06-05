@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
-import laravel from 'laravel-vite-plugin';
+import laravelPlugin from 'laravel-vite-plugin';
+const laravel = laravelPlugin.default || laravelPlugin;
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '');
