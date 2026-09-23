@@ -7,9 +7,18 @@ Ministry outreach tracking system built with Laravel.
 - Mobile: PWA (manifest + service worker)
 
 ## Documentation
-Docs are consolidated into two files:
+Core docs (keep these current with every feature/schema change):
+- `docs/01-PRD.md` — product requirements, roles, features, open product questions
+- `docs/02-TRD.md` — stack, hosting, integrations, constraints, NFRs
+- `docs/03-App-Flow.md` — screens, navigation map, key user flows
+- `docs/04-UI-UX-Design-Brief.md` — brand tokens, typography, components, a11y, UI debt
+- `docs/05-Backend-Schema.md` — tables, ER diagram, API surface, authorization matrix
+- `docs/06-Implementation-Plan.md` — build history, status, prioritised roadmap
+
+Reference guides:
 - `docs/GUIDE.md` (development + features)
 - `docs/OPERATIONS.md` (deployment + backups + ops)
+- `docs/HOSTINGER_VPS_DOCKER.md` (VPS Docker deploy)
 
 ## Quick Start (Local)
 Prereqs: PHP 8.2+, Composer, Node 18+
