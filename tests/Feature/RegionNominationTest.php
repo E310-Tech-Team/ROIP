@@ -55,7 +55,7 @@ class RegionNominationTest extends TestCase
     {
         $open = RccgRegion::create(['name' => 'REGION 1']);
         $done = RccgRegion::create(['name' => 'REGION 2']);
-        RccgRegion::create(['name' => 'R4C Team']);
+        RccgRegion::firstOrCreate(['name' => 'R4C Team']);
         $this->post('/nominate', $this->validPayload($done))->assertRedirect();
 
         $response = $this->get('/nominate');
@@ -92,7 +92,7 @@ class RegionNominationTest extends TestCase
         $this->assertSame('+2348099999999', $nomination->submitter_phone);
         $this->assertCount(7, $nomination->nominees);
         $this->assertSame(self::POSITIONS, $nomination->nominees->sortBy('position_order')->pluck('position')->values()->all());
-        $this->assertSame('+234801234500', $nomination->nominees->firstWhere('position', 'chairman')->phone);
+        $this->assertSame('+2348012345600', $nomination->nominees->firstWhere('position', 'chairman')->phone);
 
         $this->get(route('nominate.received'))
             ->assertOk()
@@ -183,7 +183,7 @@ class RegionNominationTest extends TestCase
 
     public function test_unknown_region_and_r4c_team_are_rejected(): void
     {
-        $r4c = RccgRegion::create(['name' => 'R4C Team']);
+        $r4c = RccgRegion::firstOrCreate(['name' => 'R4C Team']);
 
         $this->post('/nominate', $this->validPayload($r4c))->assertSessionHasErrors('region_id');
         $this->assertSame(0, RegionNomination::count());

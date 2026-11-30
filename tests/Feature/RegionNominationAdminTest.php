@@ -37,7 +37,7 @@ class RegionNominationAdminTest extends TestCase
             'submitter_name' => 'Pastor Submitter',
             'submitter_phone' => '+2348099999999',
         ]);
-        foreach (RegionNominee::POSITIONS as $order => $key) {
+        foreach (array_keys(RegionNominee::POSITIONS) as $order => $key) {
             $nomination->nominees()->create([
                 'position' => $key,
                 'position_order' => $order + 1,
@@ -67,7 +67,7 @@ class RegionNominationAdminTest extends TestCase
     {
         $this->nominationFor('REGION 1');
         RccgRegion::create(['name' => 'REGION 2']);
-        RccgRegion::create(['name' => 'R4C Team']);
+        RccgRegion::firstOrCreate(['name' => 'R4C Team']);
 
         $response = $this->actingAs($this->userWithRole(Role::SUPER_ADMIN))->get('/admin/nominations');
 
