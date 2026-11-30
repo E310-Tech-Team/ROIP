@@ -7,6 +7,7 @@ use App\Models\RccgRegion;
 use App\Models\RegionNomination;
 use App\Models\RegionNominee;
 use App\Models\Role;
+use App\Support\NominationLink;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +30,16 @@ class NominationAdminController extends Controller
             RccgRegion::nominatable()->whereDoesntHave('nomination')->get()
         );
 
+        $submittedRegionIds = $nominations->pluck('rccg_region_id')->all();
+        $links = NominationController::sortedRegions(RccgRegion::nominatable()->get())
+            ->map(fn (RccgRegion $r) => [
+                'name' => $r->name,
+                'url' => NominationLink::url($r),
+                'submitted' => in_array($r->id, $submittedRegionIds, true),
+            ]);
+
         return view('admin.nominations', [
+            'links' => $links,
             'nominations' => $nominations,
             'pendingRegions' => $pendingRegions,
             'totalRegions' => RccgRegion::nominatable()->count(),
@@ -41,6 +51,7 @@ class NominationAdminController extends Controller
     {
         $this->ensureSuperAdmin($request->user());
 
+        $this->audit($request, 'nomination_export', ['rows' => RegionNomination::count()]);
         $filename = 'region_nominations_'.now()->format('Ymd_His').'.csv';
 
         return Response::streamDownload(function (): void {
@@ -56,6 +67,23 @@ class NominationAdminController extends Controller
 
             fclose($file);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function exportLinks(Request $request): StreamedResponse
+    {
+        $this->ensureSuperAdmin($request->user());
+
+        $regions = NominationController::sortedRegions(RccgRegion::nominatable()->get());
+        $this->audit($request, 'nomination_links_export', ['rows' => $regions->count()]);
+
+        return Response::streamDownload(function () use ($regions): void {
+            $file = fopen('php://output', 'w');
+            fputcsv($file, ['Region', 'Link']);
+            foreach ($regions as $region) {
+                fputcsv($file, [$region->name, NominationLink::url($region)]);
+            }
+            fclose($file);
+        }, 'region_nomination_links.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function destroy(Request $request, RegionNomination $nomination): RedirectResponse
@@ -110,7 +138,7 @@ class NominationAdminController extends Controller
             $nomination->reference,
             $nomination->created_at?->toDateTimeString() ?? '',
             self::csvSafe($nomination->submitter_name),
-            $nomination->submitter_phone,
+            self::csvPhone($nomination->submitter_phone),
             self::csvSafe($nomination->submitter_email),
             self::csvSafe($nomination->submitter_role),
         ];
@@ -118,10 +146,16 @@ class NominationAdminController extends Controller
         $byPosition = $nomination->nominees->keyBy('position');
         foreach (array_keys(RegionNominee::POSITIONS) as $key) {
             $nominee = $byPosition->get($key);
-            array_push($row, self::csvSafe($nominee?->full_name), $nominee?->phone ?? '', self::csvSafe($nominee?->email));
+            array_push($row, self::csvSafe($nominee?->full_name), self::csvPhone($nominee?->phone), self::csvSafe($nominee?->email));
         }
 
         return $row;
+    }
+
+    /** ="+234..." makes Excel keep the number as text instead of 2.35E+12. */
+    private static function csvPhone(?string $phone): string
+    {
+        return $phone ? '="'.$phone.'"' : '';
     }
 
     /** Neutralise spreadsheet formula injection in free-text cells. */
@@ -133,6 +167,8 @@ class NominationAdminController extends Controller
     }
 
     /**
+     * Audit data deliberately holds no contact details.
+     *
      * @return array<string, mixed>
      */
     private function snapshot(RegionNomination $nomination): array
@@ -142,9 +178,25 @@ class NominationAdminController extends Controller
             'region_id' => $nomination->rccg_region_id,
             'reference' => $nomination->reference,
             'submitted_at' => $nomination->created_at?->toIso8601String(),
-            'submitter' => $nomination->only(['submitter_name', 'submitter_phone', 'submitter_email', 'submitter_role']),
-            'nominees' => $nomination->nominees->map->only(['position', 'full_name', 'phone', 'email'])->all(),
+            'nominee_count' => $nomination->nominees->count(),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     */
+    private function audit(Request $request, string $action, array $details): void
+    {
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'action' => $action,
+            'auditable_type' => RegionNomination::class,
+            'auditable_id' => 0,
+            'old_values' => null,
+            'new_values' => $details,
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
     }
 
     private function ensureSuperAdmin(?User $user): void

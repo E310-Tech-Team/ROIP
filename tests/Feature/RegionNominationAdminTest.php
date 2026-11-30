@@ -7,6 +7,7 @@ use App\Models\RccgRegion;
 use App\Models\RegionNomination;
 use App\Models\RegionNominee;
 use App\Models\Role;
+use App\Support\NominationLink;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -111,7 +112,59 @@ class RegionNominationAdminTest extends TestCase
         $this->assertSame('REGION 1', $log->old_values['region']);
         $this->assertSame($nomination->reference, $log->old_values['reference']);
 
-        $this->post('/logout');
-        $this->get('/nominate')->assertDontSee('Nomination received');
+        $this->assertSame(1, $log->old_values['nominee_count']);
+        $this->assertStringNotContainsString('+2348099999999', json_encode($log->old_values));
+        $this->assertStringNotContainsString('Pastor Submitter', json_encode($log->old_values));
+
+        $region = RccgRegion::where('name', 'REGION 1')->firstOrFail();
+        $this->get('/nominate?region=region-1&k='.NominationLink::key($region))->assertSee('Nominating for');
+    }
+
+    public function test_super_admin_sees_every_region_link_with_status(): void
+    {
+        $done = $this->nominationFor('REGION 1')->region;
+        $open = RccgRegion::create(['name' => 'REGION 2']);
+        config(['app.url' => 'https://example.test']);
+
+        $response = $this->actingAs($this->userWithRole(Role::SUPER_ADMIN))->get('/admin/nominations');
+
+        $response->assertOk();
+        $response->assertSee('https://example.test/nominate?region=region-2&amp;k='.NominationLink::key($open), false);
+        $response->assertSee('region-1', false);
+        $response->assertSee('Submitted');
+        $response->assertSee('Not yet');
+        $response->assertSee('Download links CSV');
+        $response->assertViewHas('links', fn ($links) => $links->count() === 2 && $links->firstWhere('name', 'REGION 1')['submitted'] === true);
+    }
+
+    public function test_links_csv_is_super_admin_only_and_audited(): void
+    {
+        $region = RccgRegion::create(['name' => 'REGION 2']);
+        config(['app.url' => 'https://example.test']);
+
+        $this->get('/admin/nominations/links')->assertRedirect('/login');
+        $this->actingAs($this->userWithRole(Role::LIGHT_BEARER))->get('/admin/nominations/links')->assertForbidden();
+
+        $admin = $this->userWithRole(Role::SUPER_ADMIN);
+        $response = $this->actingAs($admin)->get('/admin/nominations/links');
+
+        $response->assertOk();
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString('Region,Link', $csv);
+        $this->assertStringContainsString('"REGION 2",https://example.test/nominate?region=region-2&k='.NominationLink::key($region), $csv);
+        $this->assertSame(1, AuditLog::where('action', 'nomination_links_export')->where('user_id', $admin->id)->count());
+    }
+
+    public function test_csv_export_writes_an_audit_row_and_keeps_phones_as_text(): void
+    {
+        $this->nominationFor('REGION 1');
+        $admin = $this->userWithRole(Role::SUPER_ADMIN);
+
+        $csv = $this->actingAs($admin)->get('/admin/nominations/export')->streamedContent();
+
+        $this->assertStringContainsString('"=""+2348099999999"""', $csv);
+        $log = AuditLog::where('action', 'nomination_export')->firstOrFail();
+        $this->assertSame($admin->id, $log->user_id);
+        $this->assertSame(1, $log->new_values['rows']);
     }
 }

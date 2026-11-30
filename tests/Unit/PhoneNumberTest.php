@@ -41,4 +41,10 @@ class PhoneNumberTest extends TestCase
         // 10 digits or fewer is a plausible national number, not a repeated country code.
         $this->assertSame('+12345678901', PhoneNumber::normalize('+1', '2345678901'));
     }
+
+    public function test_array_input_yields_empty_instead_of_an_error(): void
+    {
+        $this->assertSame('', PhoneNumber::normalize(['+234'], '8012345678'));
+        $this->assertSame('', PhoneNumber::normalize('+234', ['x']));
+    }
 }

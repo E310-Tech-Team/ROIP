@@ -8,6 +8,7 @@ use App\Models\RegionNomination;
 use App\Models\RegionNominee;
 use App\Notifications\NominationReceipt;
 use App\Services\RegionNominationService;
+use App\Support\NominationLink;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -50,35 +51,136 @@ class RegionNominationTest extends TestCase
                 'role' => 'Regional secretary',
             ],
             'confirm_agreed' => '1',
+            'confirm_consent' => '1',
+            'k' => NominationLink::key($region),
             'website' => '',
         ], $overrides);
     }
 
-    public function test_page_lists_regions_and_disables_submitted_ones_and_hides_r4c_team(): void
+    private function linkFor(RccgRegion $region): string
     {
-        $open = RccgRegion::create(['name' => 'REGION 1']);
-        $done = RccgRegion::create(['name' => 'REGION 2']);
-        RccgRegion::firstOrCreate(['name' => 'R4C Team']);
-        $this->post('/nominate', $this->validPayload($done))->assertRedirect();
+        return '/nominate?region='.\Illuminate\Support\Str::slug($region->name).'&k='.NominationLink::key($region);
+    }
 
-        $response = $this->get('/nominate');
+    public function test_valid_link_fixes_the_region_and_shows_the_form_without_a_dropdown(): void
+    {
+        $region = RccgRegion::create(['name' => 'REGION 12']);
+        RccgRegion::create(['name' => 'REGION 13']);
+
+        $response = $this->get($this->linkFor($region));
 
         $response->assertOk();
         $response->assertSee('Reach4Christ Regional Team Nomination');
-        $response->assertSee('REGION 1');
-        $response->assertSee('REGION 2');
-        $response->assertSee('Nomination received');
-        $response->assertDontSee('R4C Team');
+        $response->assertSee('REGION 12');
+        $response->assertDontSee('REGION 13');
+        $response->assertDontSee('<select id="region_id"', false);
+        $response->assertSee('name="region_id" value="'.$region->id.'"', false);
+        $response->assertSee('name="k" value="'.NominationLink::key($region).'"', false);
         $response->assertSeeInOrder(['Chairman', 'Vice Chairman', 'Secretary', 'Member 1', 'Member 2', 'Member 3', 'Member 4']);
         $response->assertSee('Regional Coordinator');
+        $response->assertSee('info@reach4christ.org');
+        $response->assertSee('31 Dec 2027');
+        $response->assertSee('the nominees have agreed to their details being shared', false);
     }
 
-    public function test_region_query_parameter_preselects_by_slug_or_id(): void
+    public function test_region_can_be_addressed_by_id_with_a_valid_key(): void
     {
         $region = RccgRegion::create(['name' => 'REGION 12']);
 
-        $this->get('/nominate?region=region-12')->assertSee('value="'.$region->id.'" selected', false);
-        $this->get('/nominate?region='.$region->id)->assertSee('value="'.$region->id.'" selected', false);
+        $this->get('/nominate?region='.$region->id.'&k='.NominationLink::key($region))->assertSee('name="nominees[chairman][name]"', false);
+    }
+
+    public function test_missing_or_wrong_key_shows_friendly_message_and_no_form(): void
+    {
+        $region = RccgRegion::create(['name' => 'REGION 12']);
+        $other = RccgRegion::create(['name' => 'REGION 13']);
+
+        foreach (['/nominate', '/nominate?region=region-12', '/nominate?region=region-12&k=0000000000000000',
+            '/nominate?region=region-12&k='.NominationLink::key($other), '/nominate?region=nope&k=abc',
+            '/nominate?region[]=x&k[]=y'] as $url) {
+            $response = $this->get($url);
+            $response->assertOk();
+            $response->assertSee('Please use the nomination link sent to your region.');
+            $response->assertSee('info@reach4christ.org');
+            $response->assertDontSee('name="nominees[chairman][name]"', false);
+            $response->assertDontSee('<form', false);
+        }
+    }
+
+    public function test_public_page_never_reveals_which_regions_have_submitted(): void
+    {
+        $open = RccgRegion::create(['name' => 'REGION 1']);
+        $done = RccgRegion::create(['name' => 'REGION 2']);
+        $this->post('/nominate', $this->validPayload($done))->assertRedirect();
+
+        $this->get($this->linkFor($open))->assertOk()->assertDontSee('Nomination received')->assertDontSee('REGION 2');
+        $this->get('/nominate')->assertDontSee('REGION 2')->assertDontSee('Nomination received');
+    }
+
+    public function test_already_submitted_region_with_valid_link_shows_message_with_date_but_no_names(): void
+    {
+        $region = RccgRegion::create(['name' => 'REGION 5']);
+        $this->post('/nominate', $this->validPayload($region))->assertRedirect();
+
+        $response = $this->get($this->linkFor($region));
+
+        $response->assertOk();
+        $response->assertSee("Your region's nomination has already been received", false);
+        $response->assertSee(now()->format('d M Y'));
+        $response->assertSee('info@reach4christ.org');
+        $response->assertDontSee('Nominee 1');
+        $response->assertDontSee('Pastor Submitter');
+        $response->assertDontSee('<form', false);
+    }
+
+    public function test_post_with_tampered_key_or_region_is_rejected(): void
+    {
+        $mine = RccgRegion::create(['name' => 'REGION 5']);
+        $other = RccgRegion::create(['name' => 'REGION 6']);
+
+        $wrongKey = $this->validPayload($mine, ['k' => '0000000000000000']);
+        $this->post('/nominate', $wrongKey)->assertSessionHasErrors('region_id');
+
+        $noKey = $this->validPayload($mine);
+        unset($noKey['k']);
+        $this->post('/nominate', $noKey)->assertSessionHasErrors('region_id');
+
+        $swapped = $this->validPayload($mine, ['region_id' => $other->id]);
+        $this->post('/nominate', $swapped)->assertSessionHasErrors('region_id');
+
+        $this->post('/nominate', $this->validPayload($mine, ['k' => ['x']]))->assertSessionHasErrors('region_id');
+        $this->assertSame(0, RegionNomination::count());
+    }
+
+    public function test_consent_checkbox_is_required(): void
+    {
+        $region = RccgRegion::create(['name' => 'REGION 5']);
+        $payload = $this->validPayload($region);
+        unset($payload['confirm_consent']);
+
+        $this->post('/nominate', $payload)->assertSessionHasErrors('confirm_consent');
+        $this->assertSame(0, RegionNomination::count());
+    }
+
+    public function test_received_page_masks_email_and_does_not_keep_the_reference_in_the_session(): void
+    {
+        $region = RccgRegion::create(['name' => 'REGION 5']);
+        $this->post('/nominate', $this->validPayload($region, ['submitter' => ['email' => 'jane.doe@example.com']]))->assertRedirect();
+
+        $this->get(route('nominate.received'))->assertOk()
+            ->assertSee('j***@example.com')
+            ->assertDontSee('jane.doe@example.com');
+        $this->get(route('nominate.received'))->assertRedirect(route('nominate.create'));
+    }
+
+    public function test_receipt_greeting_cannot_inject_markdown_or_html(): void
+    {
+        $notification = new NominationReceipt('NOM-ABCD', 'REGION 5', '[click](http://evil.example) <b>x</b>');
+
+        $html = (string) $notification->toMail((object) [])->render();
+
+        $this->assertStringNotContainsString('<a href="http://evil.example"', $html);
+        $this->assertStringNotContainsString('<b>x</b>', $html);
     }
 
     public function test_valid_submission_stores_seven_nominees_and_submitter_and_shows_reference(): void

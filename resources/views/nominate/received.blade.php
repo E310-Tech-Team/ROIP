@@ -8,8 +8,8 @@
 
         <p class="mt-6 text-sm text-gray-600">
             Please keep this code. To change anything, contact the R4C admin and quote it.
-            @if ($nomination->submitter_email)
-                A receipt is on its way to {{ $nomination->submitter_email }}.
+            @if ($maskedEmail)
+                A receipt is on its way to {{ $maskedEmail }}.
             @endif
         </p>
     </section>

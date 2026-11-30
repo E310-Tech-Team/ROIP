@@ -20,22 +20,16 @@
     <form id="nomination-form" method="POST" action="{{ route('nominate.store') }}" class="space-y-4" novalidate>
         @csrf
 
-        <section class="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
-            <h2 class="text-lg font-bold text-gray-900">Step 1. Choose your region</h2>
-            <x-input-label for="region_id" value="RCCG region" class="mt-3" />
-            <select id="region_id" name="region_id" required
-                    class="block mt-1 w-full min-h-[44px] border-gray-300 focus:border-brand-primary focus:ring-brand-primary rounded-md shadow-sm text-base">
-                <option value="">Select your region</option>
-                @foreach ($regions as $region)
-                    <option value="{{ $region->id }}" {{ (string) old('region_id', $selectedRegionId) === (string) $region->id ? 'selected' : '' }} {{ $region->has_nomination ? 'disabled' : '' }}>
-                        {{ $region->name }}@if ($region->has_nomination) - Nomination received @endif
-                    </option>
-                @endforeach
-            </select>
-            <x-input-error :messages="$errors->get('region_id')" class="mt-1" />
+        <input type="hidden" name="region_id" value="{{ $region->id }}">
+        <input type="hidden" name="k" value="{{ $linkKey }}">
+
+        <section class="bg-white rounded-2xl shadow-xl p-4 sm:p-6 text-center">
+            <p class="text-xs font-semibold uppercase tracking-widest text-gray-500">Nominating for</p>
+            <h2 class="mt-1 text-2xl font-extrabold text-brand-primary">{{ $region->name }}</h2>
+            <x-input-error :messages="$errors->get('region_id')" class="mt-2" />
         </section>
 
-        <h2 class="text-lg font-bold text-white pt-2">Step 2. The 7 nominees</h2>
+        <h2 class="text-lg font-bold text-white pt-2">The 7 nominees</h2>
 
         @foreach ($positions as $key => $label)
             <section class="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
@@ -55,7 +49,7 @@
         @endforeach
 
         <section class="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
-            <h2 class="text-lg font-bold text-gray-900 mb-3">Step 3. Who is submitting?</h2>
+            <h2 class="text-lg font-bold text-gray-900 mb-3">Who is submitting?</h2>
             <x-nomination.person-fields base="submitter" dot="submitter" :show-role="true" :autofill="true"
                                         :default-country-code="$defaultCountryCode" />
             <p class="mt-3 text-xs text-gray-500">If you give an email we will send a receipt with your reference code.</p>
@@ -74,6 +68,21 @@
                 <span class="text-sm text-gray-800">I confirm these nominations are agreed by the region.</span>
             </label>
             <x-input-error :messages="$errors->get('confirm_agreed')" class="mt-1" />
+
+            <label class="flex items-start gap-3 mt-4">
+                <input type="checkbox" name="confirm_consent" value="1" @checked(old('confirm_consent')) required
+                       class="mt-1 h-5 w-5 rounded border-gray-300 text-brand-primary focus:ring-brand-primary">
+                <span class="text-sm text-gray-800">I confirm the nominees have agreed to their details being shared for this purpose.</span>
+            </label>
+            <x-input-error :messages="$errors->get('confirm_consent')" class="mt-1" />
+
+            <div class="mt-4 rounded-lg bg-gray-50 border border-gray-200 p-3 text-xs text-gray-700 space-y-1" id="privacy-notice">
+                <p class="font-semibold">Privacy notice</p>
+                <p>Reach4Christ (RCCG) collects these details to form the region's outreach team and to contact the nominees.</p>
+                <p>Only Reach4Christ administrators can see them.</p>
+                <p>They are kept until 31 Dec 2027 and then deleted.</p>
+                <p>For access or deletion requests, contact {{ $contactEmail }}.</p>
+            </div>
 
             <button type="submit" id="nomination-submit"
                     class="mt-4 w-full min-h-[48px] inline-flex items-center justify-center px-6 py-3 bg-brand-accent text-brand-dark-text font-bold rounded-lg shadow-lg hover:bg-gold-400 border-b-4 border-gold-700 active:border-b-0 active:translate-y-0.5 transition-all focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-2 disabled:opacity-60 disabled:cursor-wait">

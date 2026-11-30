@@ -9,6 +9,7 @@ use App\Models\RegionNomination;
 use App\Models\RegionNominee;
 use App\Notifications\NominationReceipt;
 use App\Services\RegionNominationService;
+use App\Support\NominationLink;
 use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,8 @@ use Throwable;
  */
 class NominationController extends Controller
 {
+    private const CONTACT_EMAIL = 'info@reach4christ.org';
+
     private const SESSION_KEY = 'nomination_received';
 
     /** Mailers that only write to a log/void, i.e. mail is not really configured. */
@@ -31,16 +34,31 @@ class NominationController extends Controller
 
     public function create(Request $request): View
     {
-        $regions = self::sortedRegions(
-            RccgRegion::nominatable()->withExists('nomination as has_nomination')->get()
-        );
+        $region = $this->resolveRegion($request->query('region'));
+
+        if (! $region || ! NominationLink::isValid($region, $request->query('k'))) {
+            return view('nominate.notice', [
+                'heading' => 'Please use your region\'s link',
+                'message' => 'Please use the nomination link sent to your region. Contact '.self::CONTACT_EMAIL.' if you don\'t have it.',
+            ]);
+        }
+
+        $existing = RegionNomination::where('rccg_region_id', $region->id)->first();
+        if ($existing) {
+            // Deliberately no names or contact details, only the fact and the date.
+            return view('nominate.notice', [
+                'heading' => $region->name,
+                'message' => "Your region's nomination has already been received (submitted on {$existing->created_at->format('d M Y')}). Contact ".self::CONTACT_EMAIL.' to make changes.',
+            ]);
+        }
 
         return view('nominate.create', [
-            'regions' => $regions,
-            'selectedRegionId' => $this->preselectedRegionId($request->query('region'), $regions),
+            'region' => $region,
+            'linkKey' => NominationLink::key($region),
             'positions' => RegionNominee::POSITIONS,
             'chairmanNote' => RegionNominee::CHAIRMAN_NOTE,
             'defaultCountryCode' => PhoneNumber::DEFAULT_COUNTRY_CODE,
+            'contactEmail' => self::CONTACT_EMAIL,
         ]);
     }
 
@@ -62,29 +80,37 @@ class NominationController extends Controller
 
     public function received(Request $request): View|RedirectResponse
     {
-        $nomination = RegionNomination::with('region')->find($request->session()->get(self::SESSION_KEY));
+        $nomination = RegionNomination::with('region')->find($request->session()->pull(self::SESSION_KEY));
 
         if (! $nomination) {
             return redirect()->route('nominate.create');
         }
 
-        return view('nominate.received', ['nomination' => $nomination]);
+        return view('nominate.received', [
+            'nomination' => $nomination,
+            'maskedEmail' => $nomination->submitter_email ? self::maskEmail($nomination->submitter_email) : null,
+        ]);
     }
 
-    /**
-     * @param  Collection<int, RccgRegion>  $regions
-     */
-    private function preselectedRegionId(mixed $value, Collection $regions): ?int
+    private function resolveRegion(mixed $value): ?RccgRegion
     {
         if (! is_string($value) || $value === '') {
             return null;
         }
 
-        $match = ctype_digit($value)
+        $regions = RccgRegion::nominatable()->get();
+
+        return ctype_digit($value)
             ? $regions->firstWhere('id', (int) $value)
             : $regions->first(fn (RccgRegion $r) => Str::slug($r->name) === Str::slug($value));
+    }
 
-        return $match?->id;
+    /** j***@example.com */
+    private static function maskEmail(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
+
+        return mb_substr($local, 0, 1).'***@'.$domain;
     }
 
     /**
@@ -113,7 +139,7 @@ class NominationController extends Controller
             // The nomination is saved; a failed receipt must not undo that.
             Log::error('Nomination receipt email failed', [
                 'nomination_id' => $nomination->id,
-                'error' => $e->getMessage(),
+                'exception' => $e::class,
             ]);
         }
     }

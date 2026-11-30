@@ -93,6 +93,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/state-diagnostics', [AdminStateDiagnosticController::class, 'index'])->name('admin.state-diagnostics.index');
     Route::post('/admin/state-diagnostics/backfill', [AdminStateDiagnosticController::class, 'backfill'])->name('admin.state-diagnostics.backfill');
     Route::get('/admin/nominations', [NominationAdminController::class, 'index'])->name('admin.nominations.index');
+    Route::get('/admin/nominations/links', [NominationAdminController::class, 'exportLinks'])->name('admin.nominations.links');
     Route::get('/admin/nominations/export', [NominationAdminController::class, 'export'])->name('admin.nominations.export');
     Route::delete('/admin/nominations/{nomination}', [NominationAdminController::class, 'destroy'])->name('admin.nominations.destroy');
     Route::post('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'start'])->name('impersonation.start');

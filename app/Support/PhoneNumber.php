@@ -28,6 +28,10 @@ final class PhoneNumber
      */
     public static function normalize(mixed $countryCode, mixed $nationalNumber): string
     {
+        if (! is_scalar($countryCode) || ! is_scalar($nationalNumber)) {
+            return '';
+        }
+
         $national = trim((string) $nationalNumber);
         $nationalDigits = self::digits($national);
         $countryDigits = self::digits((string) $countryCode);

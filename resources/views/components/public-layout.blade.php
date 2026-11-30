@@ -4,6 +4,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="referrer" content="no-referrer">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         @include('partials.seo', [
@@ -16,7 +17,7 @@
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
-        @include('partials.google-tag')
+        {{-- No analytics here: these pages hold personal data and signed links. --}}
     </head>
     <body class="font-sans text-gray-900 antialiased">
         <div class="min-h-screen flex flex-col relative bg-gray-50">

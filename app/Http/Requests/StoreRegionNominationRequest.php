@@ -6,6 +6,7 @@ use App\Exceptions\RegionAlreadyNominatedException;
 use App\Models\RccgRegion;
 use App\Models\RegionNomination;
 use App\Models\RegionNominee;
+use App\Support\NominationLink;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,6 +17,8 @@ class StoreRegionNominationRequest extends FormRequest
     private const NAME_MAX = 120;
 
     private const EMAIL_MAX = 190;
+
+    public const INVALID_LINK_MESSAGE = 'This nomination link is not valid. Please use the link sent to your region.';
 
     public function authorize(): bool
     {
@@ -47,6 +50,12 @@ class StoreRegionNominationRequest extends FormRequest
                     fn ($q) => $q->where('name', '!=', RccgRegion::R4C_TEAM_NAME)
                 ),
                 function (string $attribute, mixed $value, \Closure $fail): void {
+                    $region = RccgRegion::find($value);
+                    if (! $region || ! NominationLink::isValid($region, $this->input('k'))) {
+                        $fail(self::INVALID_LINK_MESSAGE);
+                    }
+                },
+                function (string $attribute, mixed $value, \Closure $fail): void {
                     if (RegionNomination::where('rccg_region_id', $value)->exists()) {
                         $fail(RegionAlreadyNominatedException::MESSAGE);
                     }
@@ -57,6 +66,7 @@ class StoreRegionNominationRequest extends FormRequest
             'submitter.email' => ['nullable', 'email', 'max:'.self::EMAIL_MAX],
             'submitter.role' => ['nullable', 'string', 'max:'.self::NAME_MAX],
             'confirm_agreed' => ['accepted'],
+            'confirm_consent' => ['accepted'],
             // Honeypot: real people never see or fill this field.
             'website' => ['prohibited'],
         ];
@@ -80,6 +90,7 @@ class StoreRegionNominationRequest extends FormRequest
             'region_id.exists' => 'Please choose a valid region from the list.',
             '*.phone.regex' => 'Enter a valid phone number for :attribute: country code (e.g. +234) and the number, digits only.',
             'confirm_agreed.accepted' => 'Please confirm that these nominations are agreed by the region.',
+            'confirm_consent.accepted' => 'Please confirm the nominees have agreed to their details being shared.',
             'website.prohibited' => 'Your submission could not be processed.',
         ];
     }

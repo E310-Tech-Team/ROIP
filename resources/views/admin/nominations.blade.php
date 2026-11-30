@@ -38,6 +38,34 @@
                 @endif
             </div>
 
+            <div class="bg-white shadow-sm sm:rounded-lg p-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h3 class="font-semibold text-gray-900">Region links ({{ $links->count() }})</h3>
+                    <a href="{{ route('admin.nominations.links') }}" class="inline-flex items-center px-3 py-2 bg-brand-primary rounded-md text-xs font-semibold text-white uppercase tracking-widest hover:bg-brand-dark-green">Download links CSV</a>
+                </div>
+                <p class="mt-1 text-xs text-gray-500">Each region has its own link. Treat them as private; send each only to its region.</p>
+                <div class="mt-3 overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <tbody>
+                            @foreach ($links as $link)
+                                <tr class="border-b last:border-0">
+                                    <td class="py-2 pr-3 whitespace-nowrap text-gray-900">{{ $link['name'] }}</td>
+                                    <td class="py-2 pr-3 whitespace-nowrap">
+                                        @if ($link['submitted'])
+                                            <span class="text-green-700 font-medium">Submitted</span>
+                                        @else
+                                            <span class="text-red-700 font-medium">Not yet</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2 pr-3"><input type="text" readonly value="{{ $link['url'] }}" class="w-full min-w-[16rem] text-xs border-gray-200 rounded-md" onfocus="this.select()"></td>
+                                    <td class="py-2"><button type="button" class="px-3 py-1 text-xs font-semibold border border-gray-300 rounded-md hover:bg-gray-50" onclick="navigator.clipboard.writeText(@js($link['url'])); this.textContent='Copied'">Copy</button></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             @forelse ($nominations as $nomination)
                 <div class="bg-white shadow-sm sm:rounded-lg p-5">
                     <div class="flex flex-wrap items-start justify-between gap-3">
