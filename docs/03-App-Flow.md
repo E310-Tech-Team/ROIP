@@ -14,7 +14,7 @@
 | `GET /auth/{provider}` → `/auth/{provider}/callback` | — | Socialite OAuth round-trip |
 | `GET /auth/link/confirm` | `auth/social-link-confirm` | Password gate before linking a social account to an existing email |
 | `GET /nominate[?region=<slug-or-id>]` | `nominate/create` | Reach4Christ Regional Team Nomination form (public, noindex). Submitted regions are disabled |
-| `POST /nominate` | — | Validate and store the nomination (throttle 10 per 10 min per IP, honeypot) |
+| `POST /nominate` | — | Validate and store the nomination (throttle 30 per 10 min per IP, honeypot) |
 | `GET /nominate/received` | `nominate/received` | Confirmation with the `NOM-XXXX` reference (session-bound; redirects to the form otherwise) |
 | `GET /sitemap.xml`, `GET /robots.txt` | `sitemap` / text | SEO |
 | `/offline.html` (static) | — | Service-worker fallback when navigating offline |
@@ -123,12 +123,12 @@ The API equivalent is `POST /api/v1/outreach/sync`. Known gap: the client doesn'
 ### 3.6 View As (Super Admin)
 Top-nav "Admin View Switcher" → `POST /impersonation {role}` sets `session.view_as_role`, and a banner appears. `User::hasRole()` answers as that role for the actor's own requests, but data scoping still uses the super admin's own `state_id`, `partner_id` and initiatives. `DELETE /impersonation` ends it. Destructive gates (`manage-data`) check the **actual** role.
 
+### 3.7 State diagnostics (Super Admin)
+`/admin/state-diagnostics` lists users whose `state_id` doesn't resolve from `state_of_residence` (via `StateResolver` and `state_aliases`). The **Backfill** button fixes them in bulk.
+
 ### 3.8 Regional team nomination
 Public: open `/nominate` (or the link with `?region=`) → pick region (already-submitted regions are disabled) → 7 nominee cards (Chairman = Regional Coordinator / R4C Rep) → submitter card → confirm checkbox → Submit → confirmation page with reference. A duplicate region shows "Your region has already submitted. Contact the R4C admin to make changes."
 Super Admin: `/admin/nominations` lists submissions per region and the regions not yet submitted; `/admin/nominations/export` downloads CSV; **Reset** (confirm prompt) deletes one submission, writes an `audit_logs` row (`nomination_reset`) and frees the region.
-
-### 3.7 State diagnostics (Super Admin)
-`/admin/state-diagnostics` lists users whose `state_id` doesn't resolve from `state_of_residence` (via `StateResolver` and `state_aliases`). The **Backfill** button fixes them in bulk.
 
 ## 4. Role → landing dashboard
 

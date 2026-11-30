@@ -111,7 +111,7 @@ Indexes: `(initiative_id, created_at)`, `(report_state_id, created_at)`, `(user_
 Regions: `id`, `name` unique. Provinces: `id`, `rccg_region_id` FK cascade, `name` unique, index `(rccg_region_id, name)`. Seeded from `database/seeders/data/rccg_directories.csv`, plus an "R4C Team" region/province added by migration.
 
 ### `region_nominations` / `region_nominees` — Models `RegionNomination`, `RegionNominee` (added 30 Nov 2026)
-`region_nominations`: `id`, `rccg_region_id` FK cascade **unique** (one submission per region), `reference` unique (`NOM-XXXX`), `submitter_name`, `submitter_phone`, `submitter_email` null, `submitter_role` null, `ip_address` null, timestamps. `region_nominees`: `id`, `region_nomination_id` FK cascade, `position` (`chairman`, `vice_chairman`, `secretary`, `member_1`..`member_4`), `position_order` 1-7, `full_name`, `phone` (`+<cc><number>`), `email` null, timestamps; unique `(region_nomination_id, position)`. The "R4C Team" pseudo-region is excluded from nominations (`RccgRegion::nominatable()`). Migration `2026_11_30_000000_create_region_nominations_tables`. Resets write `audit_logs.action = nomination_reset` with a full snapshot in `old_values`.
+`region_nominations`: `id`, `rccg_region_id` FK cascade **unique** (one submission per region), `reference` unique (`NOM-XXXX`), `submitter_name`, `submitter_phone`, `submitter_email` null, `submitter_role` null, `ip_address` null, timestamps. `region_nominees`: `id`, `region_nomination_id` FK cascade, `position` (`chairman`, `vice_chairman`, `secretary`, `member_1`..`member_4`), `position_order` 1-7, `full_name`, `phone` (`+<cc><number>`, built by `App\Support\PhoneNumber::normalize`: trunk zero dropped, a full international number typed in the national box is not double-prefixed), `email` null, timestamps; unique `(region_nomination_id, position)`. The "R4C Team" pseudo-region is excluded from nominations (`RccgRegion::nominatable()`). Migration `2026_11_30_000000_create_region_nominations_tables`. Resets write `audit_logs.action = nomination_reset` with a full snapshot in `old_values`.
 
 ### `saved_filters` — Model `SavedFilter`
 `id`, `user_id` FK cascade, `name`, `filters` json (unvalidated), `is_default` bool, `is_shared` bool, timestamps.
@@ -155,7 +155,7 @@ Auth is the Sanctum SPA cookie (same-origin). There's no `/api/v1/login` and no 
 | Method | Path | Purpose | Guard |
 |---|---|---|---|
 | GET | `/nominate` | Nomination form (`?region=` slug or id preselects) | public |
-| POST | `/nominate` | Store nomination | CSRF, throttle 10/10 min/IP, honeypot `website`, DB unique `rccg_region_id` |
+| POST | `/nominate` | Store nomination | CSRF, throttle 30/10 min/IP, honeypot `website`, DB unique `rccg_region_id` |
 | GET | `/nominate/received` | Reference page | session |
 
 ### 5.2 Web endpoints with side effects — `routes/web.php` (session + CSRF, `auth`)

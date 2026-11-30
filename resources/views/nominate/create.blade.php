@@ -17,7 +17,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('nominate.store') }}" class="space-y-4" novalidate>
+    <form id="nomination-form" method="POST" action="{{ route('nominate.store') }}" class="space-y-4" novalidate>
         @csrf
 
         <section class="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
@@ -56,7 +56,7 @@
 
         <section class="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
             <h2 class="text-lg font-bold text-gray-900 mb-3">Step 3. Who is submitting?</h2>
-            <x-nomination.person-fields base="submitter" dot="submitter" :show-role="true"
+            <x-nomination.person-fields base="submitter" dot="submitter" :show-role="true" :autofill="true"
                                         :default-country-code="$defaultCountryCode" />
             <p class="mt-3 text-xs text-gray-500">If you give an email we will send a receipt with your reference code.</p>
         </section>
@@ -75,10 +75,28 @@
             </label>
             <x-input-error :messages="$errors->get('confirm_agreed')" class="mt-1" />
 
-            <button type="submit"
-                    class="mt-4 w-full min-h-[48px] inline-flex items-center justify-center px-6 py-3 bg-brand-accent text-brand-dark-text font-bold rounded-lg shadow-lg hover:bg-gold-400 border-b-4 border-gold-700 active:border-b-0 active:translate-y-0.5 transition-all focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-2">
+            <button type="submit" id="nomination-submit"
+                    class="mt-4 w-full min-h-[48px] inline-flex items-center justify-center px-6 py-3 bg-brand-accent text-brand-dark-text font-bold rounded-lg shadow-lg hover:bg-gold-400 border-b-4 border-gold-700 active:border-b-0 active:translate-y-0.5 transition-all focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-2 disabled:opacity-60 disabled:cursor-wait">
                 Submit nominations
             </button>
         </section>
     </form>
+
+    <script>
+        // A double tap on a slow connection would send a second POST that loses the
+        // race and shows "already submitted" instead of the reference code.
+        (function () {
+            var form = document.getElementById('nomination-form');
+            var button = document.getElementById('nomination-submit');
+            var label = button.textContent;
+            form.addEventListener('submit', function () {
+                button.disabled = true;
+                button.textContent = 'Submitting...';
+            });
+            window.addEventListener('pageshow', function () {
+                button.disabled = false;
+                button.textContent = label;
+            });
+        })();
+    </script>
 </x-public-layout>

@@ -59,9 +59,10 @@ Route::get('/robots.txt', function () {
 // Reach4Christ regional team nomination (public, no login).
 Route::get('/nominate', [NominationController::class, 'create'])->name('nominate.create');
 Route::get('/nominate/received', [NominationController::class, 'received'])->name('nominate.received');
-// Max 10 submissions per 10 minutes per IP (failed attempts count too).
+// Max 30 attempts per 10 minutes per IP (failed validation counts too). Kept
+// generous because mobile carriers put many users behind one IP (CGNAT).
 Route::post('/nominate', [NominationController::class, 'store'])
-    ->middleware('throttle:10,10')
+    ->middleware('throttle:30,10')
     ->name('nominate.store');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])

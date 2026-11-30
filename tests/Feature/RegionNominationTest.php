@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\RegionAlreadyNominatedException;
 use App\Models\RccgRegion;
 use App\Models\RegionNomination;
+use App\Models\RegionNominee;
 use App\Notifications\NominationReceipt;
+use App\Services\RegionNominationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -140,6 +143,41 @@ class RegionNominationTest extends TestCase
         \DB::table('region_nominations')->insert($row + ['reference' => 'NOM-BBBB']);
     }
 
+    public function test_service_maps_a_lost_race_on_the_region_unique_index_to_the_friendly_error(): void
+    {
+        // Simulates the second of two simultaneous submissions: validation passed
+        // for both, then the other one committed first.
+        $region = RccgRegion::create(['name' => 'REGION 5']);
+        $this->post('/nominate', $this->validPayload($region))->assertRedirect(route('nominate.received'));
+        $nominees = array_fill_keys(self::POSITIONS, ['name' => 'Late Nominee', 'phone' => '+2348011111111', 'email' => null]);
+
+        try {
+            app(RegionNominationService::class)->submit(
+                $region->id,
+                ['name' => 'Late Submitter', 'phone' => '+2348022222222'],
+                $nominees,
+                '127.0.0.1',
+            );
+            $this->fail('Expected RegionAlreadyNominatedException');
+        } catch (RegionAlreadyNominatedException $e) {
+            $this->assertStringContainsString('already submitted', $e->getMessage());
+        }
+
+        $this->assertSame(1, RegionNomination::count());
+        $this->assertSame(7, RegionNominee::count());
+        $this->assertSame('Pastor Submitter', RegionNomination::first()->submitter_name);
+    }
+
+    public function test_full_international_number_in_the_national_box_is_not_double_prefixed(): void
+    {
+        $region = RccgRegion::create(['name' => 'REGION 5']);
+        $payload = $this->validPayload($region, ['nominees' => ['chairman' => ['phone_national' => '+234 801 234 5678']]]);
+
+        $this->post('/nominate', $payload)->assertRedirect(route('nominate.received'));
+
+        $this->assertSame('+2348012345678', RegionNomination::firstOrFail()->nominees->firstWhere('position', 'chairman')->phone);
+    }
+
     public function test_missing_chairman_name_and_phone_are_rejected(): void
     {
         $region = RccgRegion::create(['name' => 'REGION 5']);
@@ -204,7 +242,7 @@ class RegionNominationTest extends TestCase
         $region = RccgRegion::create(['name' => 'REGION 5']);
         $bad = $this->validPayload($region, ['website' => 'x']);
 
-        for ($i = 0; $i < 10; $i++) {
+        for ($i = 0; $i < 30; $i++) {
             $this->post('/nominate', $bad)->assertStatus(302);
         }
 
