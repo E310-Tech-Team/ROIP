@@ -30,7 +30,7 @@ jobs:
 
       - name: Install JS dependencies and build assets
         run: |
-          npm ci --force --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run build
 
       - name: Prepare environment
