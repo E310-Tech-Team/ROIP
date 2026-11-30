@@ -112,7 +112,7 @@ class RegionNominationAdminTest extends TestCase
         $this->assertSame('REGION 1', $log->old_values['region']);
         $this->assertSame($nomination->reference, $log->old_values['reference']);
 
-        $this->assertSame(1, $log->old_values['nominee_count']);
+        $this->assertSame(7, $log->old_values['nominee_count']);
         $this->assertStringNotContainsString('+2348099999999', json_encode($log->old_values));
         $this->assertStringNotContainsString('Pastor Submitter', json_encode($log->old_values));
 

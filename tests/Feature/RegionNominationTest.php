@@ -125,7 +125,7 @@ class RegionNominationTest extends TestCase
         $response = $this->get($this->linkFor($region));
 
         $response->assertOk();
-        $response->assertSee("Your region's nomination has already been received", false);
+        $response->assertSee("Your region's nomination has already been received");
         $response->assertSee(now()->format('d M Y'));
         $response->assertSee('info@reach4christ.org');
         $response->assertDontSee('Nominee 1');
