@@ -7,6 +7,8 @@ use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\AdminStateDiagnosticController;
+use App\Http\Controllers\NominationAdminController;
+use App\Http\Controllers\NominationController;
 
 Route::view('/', 'welcome')->name('home');
 
@@ -33,6 +35,7 @@ Route::get('/robots.txt', function () {
         'Disallow: /analytics',
         'Disallow: /users',
         'Disallow: /admin',
+        'Disallow: /nominate',
         'Disallow: /reports',
         'Disallow: /data-management',
         'Disallow: /filter-presets',
@@ -52,6 +55,15 @@ Route::get('/robots.txt', function () {
         'Content-Type' => 'text/plain; charset=UTF-8',
     ]);
 })->name('robots');
+
+// Reach4Christ regional team nomination (public, no login).
+Route::get('/nominate', [NominationController::class, 'create'])->name('nominate.create');
+Route::get('/nominate/received', [NominationController::class, 'received'])->name('nominate.received');
+// Max 30 attempts per 10 minutes per IP (failed validation counts too). Kept
+// generous because mobile carriers put many users behind one IP (CGNAT).
+Route::post('/nominate', [NominationController::class, 'store'])
+    ->middleware('throttle:30,10')
+    ->name('nominate.store');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
@@ -80,6 +92,10 @@ Route::middleware('auth')->group(function () {
     Route::resource('users', UserController::class);
     Route::get('/admin/state-diagnostics', [AdminStateDiagnosticController::class, 'index'])->name('admin.state-diagnostics.index');
     Route::post('/admin/state-diagnostics/backfill', [AdminStateDiagnosticController::class, 'backfill'])->name('admin.state-diagnostics.backfill');
+    Route::get('/admin/nominations', [NominationAdminController::class, 'index'])->name('admin.nominations.index');
+    Route::get('/admin/nominations/links', [NominationAdminController::class, 'exportLinks'])->name('admin.nominations.links');
+    Route::get('/admin/nominations/export', [NominationAdminController::class, 'export'])->name('admin.nominations.export');
+    Route::delete('/admin/nominations/{nomination}', [NominationAdminController::class, 'destroy'])->name('admin.nominations.destroy');
     Route::post('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'start'])->name('impersonation.start');
     Route::delete('/impersonation', [\App\Http\Controllers\ImpersonationController::class, 'stop'])->name('impersonation.stop');
 

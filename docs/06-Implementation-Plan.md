@@ -22,6 +22,8 @@ Legend: ✅ done · 🟡 partial · ⬜ not started
 | 9. Hardening pass #1 | May 2026 (`c82d0d6`) | Data mgmt → super-admin only (`manage-data` gate); partner-admin dashboard scoped; role-escalation guard; idempotent `StateSeeder`; `fputcsv` exports; MySQL creds via defaults file; manual backups queued; +11 test files | ✅ |
 | 10. Dashboard redesign | Jun 2026 (`803e930`) | New sidebar/top-nav/dashboards, Plus Jakarta Sans | 🟡 (template placeholders left in — B3) |
 | 11. Six core docs | Sep 2026 | `docs/01`–`06` | ✅ |
+| 12. Regional team nominations | 30 Nov 2026 | Public `/nominate`, `region_nominations`/`region_nominees`, per-region signed links (`NOMINATION_LINK_SECRET`), privacy notice + consent, Super Admin list + links CSV + CSV + reset, GitHub Actions test workflow | ✅ (PR `feat/region-nominations`; needs `php artisan migrate` in production) |
+| 13. Prayer-watch slot picker | Dec 2026 | Separate PR | ⬜ |
 
 ## Part B — Roadmap (pending work, in priority order)
 

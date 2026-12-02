@@ -260,6 +260,16 @@
                     </a>
                 </div>
 
+                <!-- Regional Team Nominations -->
+                <div class="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm">
+                    <span class="text-xs font-bold text-gray-400 uppercase tracking-widest">Reach4Christ</span>
+                    <h3 class="text-lg font-extrabold text-gray-900 mt-3 leading-snug">Regional Team Nominations</h3>
+                    <p class="text-xs text-gray-400 mt-1">Submissions, regions still pending, CSV export</p>
+                    <a href="{{ route('admin.nominations.index') }}" class="w-full mt-5 inline-flex items-center justify-center px-4 py-2.5 bg-[#006400] hover:bg-[#1a4d2e] text-white text-xs font-bold rounded-xl transition shadow-md shadow-emerald-950/10">
+                        View Nominations
+                    </a>
+                </div>
+
                 <!-- Project Progress Gauge -->
                 <div class="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm flex flex-col items-center">
                     <div class="w-full text-left">

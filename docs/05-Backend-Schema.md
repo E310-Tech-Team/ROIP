@@ -13,6 +13,8 @@ erDiagram
     states ||--o{ users : "state_id (no FK)"
     rccg_regions ||--o{ rccg_provinces : "rccg_region_id"
     rccg_regions ||--o{ users : "rccg_region_id"
+    rccg_regions ||--o| region_nominations : "rccg_region_id (unique)"
+    region_nominations ||--|{ region_nominees : "region_nomination_id"
     rccg_provinces ||--o{ users : "rccg_province_id"
     users }o--o{ initiatives : "initiative_user (admins)"
     users ||--o{ outreach_sessions : "user_id (submitter)"
@@ -108,6 +110,9 @@ Indexes: `(initiative_id, created_at)`, `(report_state_id, created_at)`, `(user_
 ### `rccg_regions` / `rccg_provinces` — Models `RccgRegion`, `RccgProvince`
 Regions: `id`, `name` unique. Provinces: `id`, `rccg_region_id` FK cascade, `name` unique, index `(rccg_region_id, name)`. Seeded from `database/seeders/data/rccg_directories.csv`, plus an "R4C Team" region/province added by migration.
 
+### `region_nominations` / `region_nominees` — Models `RegionNomination`, `RegionNominee` (added 30 Nov 2026)
+`region_nominations`: `id`, `rccg_region_id` FK cascade **unique** (one submission per region), `reference` unique (`NOM-XXXX`), `submitter_name`, `submitter_phone`, `submitter_email` null, `submitter_role` null, `ip_address` null, timestamps. `region_nominees`: `id`, `region_nomination_id` FK cascade, `position` (`chairman`, `vice_chairman`, `secretary`, `member_1`..`member_4`), `position_order` 1-7, `full_name`, `phone` (`+<cc><number>`, built by `App\Support\PhoneNumber::normalize`: trunk zero dropped, a full international number typed in the national box is not double-prefixed), `email` null, timestamps; unique `(region_nomination_id, position)`. The "R4C Team" pseudo-region is excluded from nominations (`RccgRegion::nominatable()`). Migration `2026_11_30_000000_create_region_nominations_tables`. Resets write `audit_logs.action = nomination_reset` with region, reference, submitted_at and nominee count only (no contact details). CSV exports write `nomination_export` / `nomination_links_export`. Retention: nominations are to be deleted after 31 Dec 2027 (manual until a scheduled job exists). Env: `NOMINATION_LINK_SECRET` (falls back to `APP_KEY`).
+
 ### `saved_filters` — Model `SavedFilter`
 `id`, `user_id` FK cascade, `name`, `filters` json (unvalidated), `is_default` bool, `is_shared` bool, timestamps.
 
@@ -146,6 +151,13 @@ Regions: `id`, `name` unique. Provinces: `id`, `rccg_region_id` FK cascade, `nam
 
 Auth is the Sanctum SPA cookie (same-origin). There's no `/api/v1/login` and no token issuance.
 
+### 5.1b Public endpoints (no auth) — nominations
+| Method | Path | Purpose | Guard |
+|---|---|---|---|
+| GET | `/nominate?region=<slug>&k=<key>` | Nomination form for one region. `k` = first 16 hex of `HMAC-SHA256('nominate:'.region_id, NOMINATION_LINK_SECRET or APP_KEY)`, compared with `hash_equals`. Rotating the secret invalidates every link | signed link |
+| POST | `/nominate` | Store nomination (hidden `region_id` + `k` re-validated) | CSRF, throttle 30/10 min/IP, honeypot `website`, DB unique `rccg_region_id` |
+| GET | `/nominate/received` | Reference page | session |
+
 ### 5.2 Web endpoints with side effects — `routes/web.php` (session + CSRF, `auth`)
 | Method | Path | Purpose | Guard |
 |---|---|---|---|
@@ -163,6 +175,8 @@ Auth is the Sanctum SPA cookie (same-origin). There's no `/api/v1/login` and no 
 | POST/DELETE/GET | `/filter-presets[/{id}[/default\|/load]]` | Saved filters | Owner (shared presets readable by all) |
 | POST/DELETE | `/impersonation` | Start/stop View As | Actual Super Admin |
 | POST | `/admin/state-diagnostics/backfill` | Fix user state_ids | Super Admin |
+| GET | `/admin/nominations`, `/admin/nominations/export`, `/admin/nominations/links` | List + per-region links + pending regions; nominations CSV (audit `nomination_export`); links CSV (audit `nomination_links_export`) | Super Admin |
+| DELETE | `/admin/nominations/{id}` | Reset (delete) one region's nomination, audit-logged | Super Admin |
 | POST | `/notifications/{id}/read`, `/notifications/read-all` | Mark read | Owner |
 | PATCH/DELETE | `/profile` | Update / delete account | Self |
 | POST | `/verify-email` | Submit OTP | throttle 6/min |

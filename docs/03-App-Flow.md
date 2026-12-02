@@ -13,6 +13,9 @@
 | `GET /forgot-password`, `GET /reset-password/{token}` | `auth/forgot-password`, `auth/reset-password` | Password reset |
 | `GET /auth/{provider}` → `/auth/{provider}/callback` | — | Socialite OAuth round-trip |
 | `GET /auth/link/confirm` | `auth/social-link-confirm` | Password gate before linking a social account to an existing email |
+| `GET /nominate?region=<slug>&k=<key>` | `nominate/create` | Reach4Christ Regional Team Nomination form (public, noindex). Each region has its own signed link; the region is fixed. No/wrong key shows "Please use the nomination link sent to your region"; an already-submitted region shows the received date only |
+| `POST /nominate` | — | Validate and store the nomination (throttle 30 per 10 min per IP, honeypot) |
+| `GET /nominate/received` | `nominate/received` | Confirmation with the `NOM-XXXX` reference and a masked email; shown once (the session value is pulled), redirects to `/nominate` otherwise |
 | `GET /sitemap.xml`, `GET /robots.txt` | `sitemap` / text | SEO |
 | `/offline.html` (static) | — | Service-worker fallback when navigating offline |
 
@@ -122,6 +125,10 @@ Top-nav "Admin View Switcher" → `POST /impersonation {role}` sets `session.vie
 
 ### 3.7 State diagnostics (Super Admin)
 `/admin/state-diagnostics` lists users whose `state_id` doesn't resolve from `state_of_residence` (via `StateResolver` and `state_aliases`). The **Backfill** button fixes them in bulk.
+
+### 3.8 Regional team nomination
+Public: open the region's own link `/nominate?region=<slug>&k=<key>` → region heading (no dropdown) → 7 nominee cards (Chairman = Regional Coordinator / R4C Rep) → submitter card → confirm checkboxes (agreed by region; nominees consented) + privacy notice → Submit → confirmation with reference. The public page never reveals which regions have submitted. Google Analytics is not loaded on these pages.
+Super Admin: `/admin/nominations` lists all regions with their link (Copy button) and status, the submissions, and the regions not yet submitted; `/admin/nominations/links` downloads the links CSV (region, link);  `/admin/nominations/export` downloads CSV; **Reset** (confirm prompt) deletes one submission, writes an `audit_logs` row (`nomination_reset`) and frees the region.
 
 ## 4. Role → landing dashboard
 
