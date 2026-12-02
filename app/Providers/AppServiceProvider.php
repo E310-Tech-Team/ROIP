@@ -7,7 +7,6 @@ use App\Listeners\SendOutreachSubmissionNotification;
 use App\Models\Role;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -22,9 +21,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // User-supplied text (names) goes into mail templates; neutralise Markdown/HTML in it.
-        Markdown::withSecuredEncoding();
-
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(120)->by((string) ($request->user()?->id ?? $request->ip()));
         });
