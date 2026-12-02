@@ -82,10 +82,7 @@ Manual and scheduled backups (daily 02:00 with 30 kept; weekly Sunday 03:00 with
 - **State diagnostics** — find users whose `state_id` doesn't match their state of residence, and backfill it.
 
 ### 4.12 Public surface
-Landing page (`/`), the nomination form (`/nominate`, not indexed), `sitemap.xml`, and `robots.txt`, which disallows every app route.
-
-### 4.13 Regional team nomination (added 30 Nov 2026)
-The meeting decided that each RCCG region nominates a 7-person Reach4Christ team: Chairman (the Regional Coordinator, who also acts as the R4C Rep), Vice Chairman, Secretary and Members 1-4. A public page, `/nominate` (no login, but reached only through a **per-region signed link** sent to each region), lets one person per region submit the names, phone/WhatsApp numbers and optional emails, plus their own contact details. **One submission per region, ever** (DB unique constraint). The submitter gets a reference code (`NOM-XXXX`) and, if they gave an email and mail is configured, a receipt. The page shows a privacy notice (NDPA: purpose, admin-only access, kept until 31 Dec 2027, contact info@reach4christ.org) and requires a consent confirmation; it never reveals which other regions have submitted. Super Admins review submissions and copy/download the region links at `/admin/nominations`, see which regions haven't submitted, export CSV, and can reset one region so it can resubmit (audit-logged). The prayer-watch slot picker is a separate, later feature.
+Landing page (`/`), `sitemap.xml`, and `robots.txt`, which disallows every app route.
 
 ## 5. User stories
 
