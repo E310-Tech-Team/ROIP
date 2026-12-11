@@ -35,12 +35,6 @@ return [
         ],
     ],
 
-    'nomination' => [
-        // Secret for per-region nomination links. Falls back to APP_KEY when unset.
-        // Rotating it invalidates every link already sent.
-        'link_secret' => env('NOMINATION_LINK_SECRET'),
-    ],
-
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
